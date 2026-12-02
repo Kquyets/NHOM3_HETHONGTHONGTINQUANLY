@@ -1,31 +1,39 @@
-import { requireAuthenticatedUser } from "../../../../lib/auth/session";
-import { deleteRoom, getRoom, updateRoom } from "../../../../modules/properties/service";
-import { roomPatchSchema } from "../../../../modules/properties/validation";
+import { type NextRequest } from "next/server";
+import { requireAuthContext } from "../../../../lib/auth/with-auth";
+import {
+  deleteRoomById,
+  getRoomById,
+  updateRoomById,
+} from "../../../../modules/rooms/room.service";
+import { roomPatchSchema } from "../../../../modules/rooms/room.validation";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
 import { parseJson } from "../../../../utils/parse-json";
 
 type RouteContext = { params: Promise<{ roomId: string }> };
 
-export async function GET(request: Request, { params }: RouteContext): Promise<Response> {
+export async function GET(request: NextRequest, { params }: RouteContext): Promise<Response> {
   try {
-    return successResponse(await getRoom(await requireAuthenticatedUser(request), (await params).roomId));
+    const ctx = await requireAuthContext(request);
+    return successResponse(await getRoomById(ctx.userId, ctx.role, (await params).roomId));
   } catch (error) {
     return errorResponse(error);
   }
 }
 
-export async function PATCH(request: Request, { params }: RouteContext): Promise<Response> {
+export async function PATCH(request: NextRequest, { params }: RouteContext): Promise<Response> {
   try {
-    const user = await requireAuthenticatedUser(request);
-    return successResponse(await updateRoom(user, (await params).roomId, await parseJson(request, roomPatchSchema)));
+    const ctx = await requireAuthContext(request);
+    const body = await parseJson(request, roomPatchSchema);
+    return successResponse(await updateRoomById(ctx.userId, ctx.role, (await params).roomId, body));
   } catch (error) {
     return errorResponse(error);
   }
 }
 
-export async function DELETE(request: Request, { params }: RouteContext): Promise<Response> {
+export async function DELETE(request: NextRequest, { params }: RouteContext): Promise<Response> {
   try {
-    await deleteRoom(await requireAuthenticatedUser(request), (await params).roomId);
+    const ctx = await requireAuthContext(request);
+    await deleteRoomById(ctx.userId, ctx.role, (await params).roomId);
     return successResponse({ deleted: true });
   } catch (error) {
     return errorResponse(error);
