@@ -16,7 +16,7 @@ export function getStoredRefreshToken(): string | null {
   return null;
 }
 
-export function setStoredTokens(accessToken: string, _refreshToken?: string): void {
+export function setStoredTokens(accessToken: string): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(TOKEN_KEY, accessToken);
   localStorage.removeItem(LEGACY_REFRESH_KEY);

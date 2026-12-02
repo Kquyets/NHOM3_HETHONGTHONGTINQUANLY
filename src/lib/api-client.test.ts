@@ -33,7 +33,7 @@ describe("api-client", () => {
 
   describe("token storage", () => {
     it("stores access token and never persists refresh token in localStorage", () => {
-      setStoredTokens("access-123", "refresh-456");
+      setStoredTokens("access-123");
       expect(getStoredToken()).toBe("access-123");
       expect(getStoredRefreshToken()).toBeNull();
       expect(storage.has("auth_refresh_token")).toBe(false);

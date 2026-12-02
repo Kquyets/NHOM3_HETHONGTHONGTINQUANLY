@@ -44,8 +44,8 @@ describe("API Route Validation & Error Responses", () => {
       body: JSON.stringify({}),
     });
     const refreshRes = await refreshPost(refreshEmpty);
-    expect(refreshRes.status).toBe(400);
-    expect((await refreshRes.json()).error.code).toBe("VALIDATION_ERROR");
+    expect(refreshRes.status).toBe(401);
+    expect((await refreshRes.json()).error.code).toBe("UNAUTHORIZED");
   });
 
   it("returns 400 VALIDATION_ERROR for invalid property, payment (NaN/<=0), and tenant-portal payloads", async () => {
