@@ -6,7 +6,6 @@ import {
   clearStoredTokens,
   getStoredRefreshToken,
   getStoredToken,
-  refreshStoredTokens,
   setStoredTokens,
 } from "./api-client";
 
@@ -33,23 +32,25 @@ describe("api-client", () => {
   });
 
   describe("token storage", () => {
-    it("stores and retrieves access and refresh tokens", () => {
+    it("stores access token and never persists refresh token in localStorage", () => {
       setStoredTokens("access-123", "refresh-456");
       expect(getStoredToken()).toBe("access-123");
-      expect(getStoredRefreshToken()).toBe("refresh-456");
+      expect(getStoredRefreshToken()).toBeNull();
+      expect(storage.has("auth_refresh_token")).toBe(false);
     });
 
-    it("clears stored tokens", () => {
-      setStoredTokens("access-123", "refresh-456");
+    it("clears stored access token and any legacy refresh key", () => {
+      storage.set("auth_refresh_token", "legacy");
+      setStoredTokens("access-123");
       clearStoredTokens();
       expect(getStoredToken()).toBeNull();
-      expect(getStoredRefreshToken()).toBeNull();
+      expect(storage.has("auth_refresh_token")).toBe(false);
     });
   });
 
   describe("apiClient", () => {
-    it("attaches Authorization header from stored token", async () => {
-      setStoredTokens("saved-token", "saved-refresh");
+    it("attaches Authorization header from stored token and sends credentials include", async () => {
+      setStoredTokens("saved-token");
 
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
@@ -63,6 +64,7 @@ describe("api-client", () => {
       expect(mockFetch).toHaveBeenCalledWith(
         "/api/test",
         expect.objectContaining({
+          credentials: "include",
           headers: expect.objectContaining({
             Authorization: "Bearer saved-token",
             "Content-Type": "application/json",
@@ -72,7 +74,7 @@ describe("api-client", () => {
     });
 
     it("skips Authorization header when skipAuth is true", async () => {
-      setStoredTokens("saved-token", "saved-refresh");
+      setStoredTokens("saved-token");
 
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
@@ -109,8 +111,8 @@ describe("api-client", () => {
       });
     });
 
-    it("automatically refreshes expired access token once across concurrent 401 requests", async () => {
-      setStoredTokens("old-access", "11111111-1111-4111-8111-111111111111.secret1");
+    it("automatically refreshes expired access token via httpOnly cookie once across concurrent 401 requests", async () => {
+      setStoredTokens("old-access");
 
       let refreshCalls = 0;
       const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -118,6 +120,7 @@ describe("api-client", () => {
 
         if (url === "/api/auth/refresh") {
           refreshCalls += 1;
+          expect(init?.credentials).toBe("include");
           await new Promise((resolve) => setTimeout(resolve, 10));
           return {
             ok: true,
@@ -127,7 +130,6 @@ describe("api-client", () => {
               data: {
                 tokens: {
                   accessToken: "new-access",
-                  refreshToken: "22222222-2222-4222-8222-222222222222.secret2",
                 },
               },
             }),
@@ -162,11 +164,10 @@ describe("api-client", () => {
       expect(second).toEqual({ endpoint: "/api/notifications", ok: true });
       expect(refreshCalls).toBe(1);
       expect(getStoredToken()).toBe("new-access");
-      expect(getStoredRefreshToken()).toBe("22222222-2222-4222-8222-222222222222.secret2");
     });
 
-    it("clears stored tokens and throws ApiRequestError when refresh fails with 401", async () => {
-      setStoredTokens("old-access", "11111111-1111-4111-8111-111111111111.revoked");
+    it("clears stored token and throws ApiRequestError when refresh fails with 401", async () => {
+      setStoredTokens("old-access");
 
       const mockFetch = vi.fn(async (url: string) => {
         if (url === "/api/auth/refresh") {
@@ -196,11 +197,10 @@ describe("api-client", () => {
         status: 401,
       });
       expect(getStoredToken()).toBeNull();
-      expect(getStoredRefreshToken()).toBeNull();
     });
 
     it("does not retry endlessly if the retried request also returns 401", async () => {
-      setStoredTokens("old-access", "11111111-1111-4111-8111-111111111111.secret1");
+      setStoredTokens("old-access");
 
       let protectedCalls = 0;
       let refreshCalls = 0;
@@ -215,7 +215,6 @@ describe("api-client", () => {
               data: {
                 tokens: {
                   accessToken: "new-access",
-                  refreshToken: "22222222-2222-4222-8222-222222222222.secret2",
                 },
               },
             }),
@@ -228,7 +227,7 @@ describe("api-client", () => {
           status: 401,
           json: async () => ({
             success: false,
-            error: { code: "UNAUTHORIZED", message: "Still unauthorized", details: [] },
+            error: { code: "UNAUTHORIZED", message: "Still rejected", details: [] },
           }),
         };
       });
@@ -236,19 +235,10 @@ describe("api-client", () => {
 
       await expect(apiClient("/api/protected")).rejects.toMatchObject({
         code: "UNAUTHORIZED",
-        message: "Still unauthorized",
         status: 401,
       });
-      expect(refreshCalls).toBe(1);
       expect(protectedCalls).toBe(2);
-    });
-
-    it("refreshStoredTokens returns null cleanly when no refresh token is stored", async () => {
-      const mockFetch = vi.fn();
-      vi.stubGlobal("fetch", mockFetch);
-
-      await expect(refreshStoredTokens()).resolves.toBeNull();
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(refreshCalls).toBe(1);
     });
   });
 });

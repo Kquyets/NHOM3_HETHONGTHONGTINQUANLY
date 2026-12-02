@@ -16,7 +16,7 @@ describe("API responses", () => {
 
   it.each([
     ["VALIDATION_ERROR", 400], ["UNAUTHORIZED", 401], ["FORBIDDEN", 403],
-    ["NOT_FOUND", 404], ["CONFLICT", 409], ["BUSINESS_RULE_ERROR", 400],
+    ["NOT_FOUND", 404], ["CONFLICT", 409], ["RATE_LIMITED", 429], ["BUSINESS_RULE_ERROR", 400],
     ["DATABASE_ERROR", 500], ["INTERNAL_SERVER_ERROR", 500],
   ] as const)("maps %s to HTTP %i", async (code, status) => {
     const response = errorResponse(new AppError(code, "Request failed", ["field"]), false);

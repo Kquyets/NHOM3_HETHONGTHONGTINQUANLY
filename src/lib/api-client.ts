@@ -1,28 +1,31 @@
 import type { ApiError, ApiSuccess } from "../types/api";
 
 const TOKEN_KEY = "auth_access_token";
-const REFRESH_KEY = "auth_refresh_token";
+const LEGACY_REFRESH_KEY = "auth_refresh_token";
 
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);
 }
 
+/**
+ * Refresh token is managed exclusively via an httpOnly cookie set by the server.
+ * Kept as a null-returning helper only to avoid breaking legacy imports during transitions.
+ */
 export function getStoredRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(REFRESH_KEY);
+  return null;
 }
 
-export function setStoredTokens(accessToken: string, refreshToken: string): void {
+export function setStoredTokens(accessToken: string, _refreshToken?: string): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(TOKEN_KEY, accessToken);
-  localStorage.setItem(REFRESH_KEY, refreshToken);
+  localStorage.removeItem(LEGACY_REFRESH_KEY);
 }
 
 export function clearStoredTokens(): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_KEY);
+  localStorage.removeItem(LEGACY_REFRESH_KEY);
 }
 
 export class ApiRequestError extends Error {
@@ -45,7 +48,7 @@ export type RequestOptions = RequestInit & {
 let refreshPromise: Promise<string | null> | null = null;
 
 /**
- * Exchange the stored refresh token for a fresh token pair.
+ * Exchange the httpOnly refresh cookie for a fresh access token (and rotated cookie).
  * Deduplicates concurrent callers into a single /api/auth/refresh request.
  */
 export async function refreshStoredTokens(): Promise<string | null> {
@@ -53,23 +56,18 @@ export async function refreshStoredTokens(): Promise<string | null> {
     return refreshPromise;
   }
 
-  const refreshToken = getStoredRefreshToken();
-  if (!refreshToken) {
-    return null;
-  }
-
   refreshPromise = (async () => {
     try {
       const response = await fetch("/api/auth/refresh", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ refreshToken }),
       });
 
       const body = (await response.json().catch(() => null)) as
-        | ApiSuccess<{ tokens: { accessToken: string; refreshToken: string } }>
+        | ApiSuccess<{ tokens: { accessToken: string } }>
         | ApiError
         | null;
 
@@ -80,7 +78,7 @@ export async function refreshStoredTokens(): Promise<string | null> {
         return null;
       }
 
-      setStoredTokens(body.data.tokens.accessToken, body.data.tokens.refreshToken);
+      setStoredTokens(body.data.tokens.accessToken);
       return body.data.tokens.accessToken;
     } catch {
       return null;
@@ -117,6 +115,7 @@ async function requestWithRetry<T>(
   }
 
   const response = await fetch(endpoint, {
+    credentials: "include",
     headers: reqHeaders,
     ...rest,
   });

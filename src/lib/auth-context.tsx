@@ -15,7 +15,6 @@ import {
   apiClient,
   ApiRequestError,
   clearStoredTokens,
-  getStoredRefreshToken,
   getStoredToken,
   refreshStoredTokens,
   setStoredTokens,
@@ -41,13 +40,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export async function bootstrapAuthSession(): Promise<UserPublic | null> {
   let token = getStoredToken();
-  const refreshToken = getStoredRefreshToken();
 
-  if (!token && !refreshToken) {
-    return null;
-  }
-
-  if (!token && refreshToken) {
+  if (!token) {
     token = await refreshStoredTokens();
     if (!token) {
       return null;
@@ -100,14 +94,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const data = await apiClient<{
         user: UserPublic;
-        tokens: { accessToken: string; refreshToken: string };
+        tokens: { accessToken: string };
       }>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ email: email.trim(), password }),
         skipAuth: true,
       });
 
-      setStoredTokens(data.tokens.accessToken, data.tokens.refreshToken);
+      setStoredTokens(data.tokens.accessToken);
       setUser(data.user);
       router.replace("/");
     },
@@ -124,14 +118,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ) => {
       const data = await apiClient<{
         user: UserPublic;
-        tokens: { accessToken: string; refreshToken: string };
+        tokens: { accessToken: string };
       }>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify({ email: email.trim(), password, role, fullName, phone }),
         skipAuth: true,
       });
 
-      setStoredTokens(data.tokens.accessToken, data.tokens.refreshToken);
+      setStoredTokens(data.tokens.accessToken);
       setUser(data.user);
       router.replace("/");
     },
@@ -139,19 +133,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    const refreshToken = getStoredRefreshToken();
     clearStoredTokens();
 
-    if (refreshToken) {
-      try {
-        await apiClient("/api/auth/logout", {
-          method: "POST",
-          body: JSON.stringify({ refreshToken }),
-          skipAuth: true,
-        });
-      } catch {
-        // Best effort
-      }
+    try {
+      await apiClient("/api/auth/logout", {
+        method: "POST",
+        skipAuth: true,
+      });
+    } catch {
+      // Best effort
     }
 
     setUser(null);

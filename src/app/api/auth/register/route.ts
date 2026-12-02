@@ -1,11 +1,29 @@
 import { type NextRequest } from "next/server";
 import { AppError } from "../../../../errors/app-error";
+import { buildJsonWithRefreshCookie } from "../../../../lib/auth/cookies";
+import { checkRateLimit, getClientIp } from "../../../../lib/rate-limit";
 import { register } from "../../../../modules/auth/auth.service";
-import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { errorResponse } from "../../../../utils/api-response";
 
 // POST /api/auth/register
 export async function POST(request: NextRequest): Promise<Response> {
   try {
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`register:ip:${ip}`, {
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 15,
+    });
+    if (!limit.allowed) {
+      const res = errorResponse(
+        new AppError(
+          "RATE_LIMITED",
+          `Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau ${limit.retryAfterSeconds} giây.`,
+        ),
+      );
+      res.headers.set("Retry-After", String(limit.retryAfterSeconds));
+      return res;
+    }
+
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body !== "object") {
@@ -32,7 +50,11 @@ export async function POST(request: NextRequest): Promise<Response> {
       phone: typeof phone === "string" ? phone : undefined,
     });
 
-    return successResponse({ user, tokens }, { status: 201 });
+    return buildJsonWithRefreshCookie(
+      { user, tokens: { accessToken: tokens.accessToken } },
+      tokens.refreshToken,
+      201,
+    );
   } catch (error) {
     return errorResponse(error);
   }

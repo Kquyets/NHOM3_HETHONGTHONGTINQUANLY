@@ -9,7 +9,6 @@ vi.mock("next/navigation", () => ({
 
 import {
   clearStoredTokens,
-  getStoredRefreshToken,
   getStoredToken,
   setStoredTokens,
 } from "./api-client";
@@ -48,22 +47,28 @@ describe("bootstrapAuthSession", () => {
     vi.unstubAllGlobals();
   });
 
-  it("returns null without network calls when no tokens are stored", async () => {
-    const mockFetch = vi.fn();
+  it("returns null when no access token is stored and cookie refresh fails", async () => {
+    const mockFetch = vi.fn(async (url: string) => {
+      expect(url).toBe("/api/auth/refresh");
+      return {
+        ok: false,
+        status: 401,
+        json: async () => ({
+          success: false,
+          error: { code: "UNAUTHORIZED", message: "Refresh cookie missing", details: [] },
+        }),
+      };
+    });
     vi.stubGlobal("fetch", mockFetch);
 
     await expect(bootstrapAuthSession()).resolves.toBeNull();
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
-  it("recovers session via refresh token when access token is missing", async () => {
-    localStorage.setItem(
-      "auth_refresh_token",
-      "11111111-1111-4111-8111-111111111111.valid-secret",
-    );
-
+  it("recovers session via httpOnly refresh cookie when access token is missing", async () => {
     const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/auth/refresh") {
+        expect(init?.credentials).toBe("include");
         return {
           ok: true,
           status: 200,
@@ -72,7 +77,6 @@ describe("bootstrapAuthSession", () => {
             data: {
               tokens: {
                 accessToken: "fresh-access",
-                refreshToken: "22222222-2222-4222-8222-222222222222.new-secret",
               },
             },
           }),
@@ -95,11 +99,10 @@ describe("bootstrapAuthSession", () => {
 
     await expect(bootstrapAuthSession()).resolves.toEqual(demoUser);
     expect(getStoredToken()).toBe("fresh-access");
-    expect(getStoredRefreshToken()).toBe("22222222-2222-4222-8222-222222222222.new-secret");
   });
 
   it("refreshes expired access token via apiClient and restores user", async () => {
-    setStoredTokens("expired-access", "11111111-1111-4111-8111-111111111111.valid-secret");
+    setStoredTokens("expired-access");
 
     const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/auth/refresh") {
@@ -111,7 +114,6 @@ describe("bootstrapAuthSession", () => {
             data: {
               tokens: {
                 accessToken: "renewed-access",
-                refreshToken: "22222222-2222-4222-8222-222222222222.rotated",
               },
             },
           }),
@@ -143,11 +145,10 @@ describe("bootstrapAuthSession", () => {
 
     await expect(bootstrapAuthSession()).resolves.toEqual(demoUser);
     expect(getStoredToken()).toBe("renewed-access");
-    expect(getStoredRefreshToken()).toBe("22222222-2222-4222-8222-222222222222.rotated");
   });
 
   it("clears stored tokens when /api/auth/me and /api/auth/refresh both reject with 401", async () => {
-    setStoredTokens("expired-access", "11111111-1111-4111-8111-111111111111.revoked");
+    setStoredTokens("expired-access");
 
     const mockFetch = vi.fn(async () => ({
       ok: false,
@@ -161,11 +162,10 @@ describe("bootstrapAuthSession", () => {
 
     await expect(bootstrapAuthSession()).resolves.toBeNull();
     expect(getStoredToken()).toBeNull();
-    expect(getStoredRefreshToken()).toBeNull();
   });
 
-  it("preserves stored tokens on transient 500 or network failures", async () => {
-    setStoredTokens("valid-access", "11111111-1111-4111-8111-111111111111.valid-secret");
+  it("preserves stored token on transient 500 or network failures", async () => {
+    setStoredTokens("valid-access");
 
     const mockFetch = vi.fn(async () => ({
       ok: false,
@@ -179,6 +179,5 @@ describe("bootstrapAuthSession", () => {
 
     await expect(bootstrapAuthSession()).resolves.toBeNull();
     expect(getStoredToken()).toBe("valid-access");
-    expect(getStoredRefreshToken()).toBe("11111111-1111-4111-8111-111111111111.valid-secret");
   });
 });
