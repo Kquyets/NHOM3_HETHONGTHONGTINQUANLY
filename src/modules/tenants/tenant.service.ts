@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { getDatabase } from "../../lib/database/client";
-import { tenants } from "../../lib/database/schema";
+import { contracts, contractTenants, properties, propertyMembers, rooms, tenants, users } from "../../lib/database/schema";
 import { AppError } from "../../errors/app-error";
 
 // ---------------------------------------------------------------------------
@@ -12,7 +12,14 @@ export type TenantRow = {
   userId: string | null;
   fullName: string;
   phone: string | null;
+  nationalId: string | null;
   birthDate: string | null;
+  hometown: string | null;
+  vehicleNumber: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  idCardFrontUrl: string | null;
+  idCardBackUrl: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -22,12 +29,26 @@ export type CreateTenantInput = {
   phone?: string | null;
   birthDate?: string | null;
   userId?: string | null;
+  nationalId?: string | null;
+  hometown?: string | null;
+  vehicleNumber?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  idCardFrontUrl?: string | null;
+  idCardBackUrl?: string | null;
 };
 
 export type UpdateTenantInput = {
   fullName?: string;
   phone?: string | null;
   birthDate?: string | null;
+  nationalId?: string | null;
+  hometown?: string | null;
+  vehicleNumber?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  idCardFrontUrl?: string | null;
+  idCardBackUrl?: string | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -45,7 +66,14 @@ const SELECT_COLUMNS = {
   userId: tenants.userId,
   fullName: tenants.fullName,
   phone: tenants.phone,
+  nationalId: tenants.nationalIdEncrypted,
   birthDate: tenants.birthDate,
+  hometown: tenants.hometown,
+  vehicleNumber: tenants.vehicleNumber,
+  emergencyContactName: tenants.emergencyContactName,
+  emergencyContactPhone: tenants.emergencyContactPhone,
+  idCardFrontUrl: tenants.idCardFrontUrl,
+  idCardBackUrl: tenants.idCardBackUrl,
   createdAt: tenants.createdAt,
   updatedAt: tenants.updatedAt,
 } as const;
@@ -60,9 +88,55 @@ const SELECT_COLUMNS = {
 export async function listTenants(userId: string, role: string): Promise<TenantRow[]> {
   assertStaff(role);
   const db = getDatabase();
+
+  if (role === "owner") {
+    return db
+      .selectDistinct(SELECT_COLUMNS)
+      .from(tenants)
+      .leftJoin(contractTenants, eq(contractTenants.tenantId, tenants.id))
+      .leftJoin(contracts, eq(contracts.id, contractTenants.contractId))
+      .leftJoin(rooms, eq(rooms.id, contracts.roomId))
+      .leftJoin(properties, eq(properties.id, rooms.propertyId))
+      .where(
+        or(
+          eq(properties.ownerId, userId),
+          and(isNull(contractTenants.contractId), eq(tenants.createdByUserId, userId)),
+          and(
+            isNull(contractTenants.contractId),
+            isNull(tenants.createdByUserId),
+            isNull(tenants.userId),
+          ),
+        ),
+      )
+      .orderBy(asc(tenants.fullName));
+  }
+
   return db
-    .select(SELECT_COLUMNS)
+    .selectDistinct(SELECT_COLUMNS)
     .from(tenants)
+    .leftJoin(contractTenants, eq(contractTenants.tenantId, tenants.id))
+    .leftJoin(contracts, eq(contracts.id, contractTenants.contractId))
+    .leftJoin(rooms, eq(rooms.id, contracts.roomId))
+    .leftJoin(properties, eq(properties.id, rooms.propertyId))
+    .leftJoin(
+      propertyMembers,
+      and(
+        eq(propertyMembers.propertyId, properties.id),
+        eq(propertyMembers.userId, userId),
+        eq(propertyMembers.status, "active"),
+      ),
+    )
+    .where(
+      or(
+        eq(propertyMembers.userId, userId),
+        and(isNull(contractTenants.contractId), eq(tenants.createdByUserId, userId)),
+        and(
+          isNull(contractTenants.contractId),
+          isNull(tenants.createdByUserId),
+          isNull(tenants.userId),
+        ),
+      ),
+    )
     .orderBy(asc(tenants.fullName));
 }
 
@@ -76,14 +150,69 @@ export async function getTenant(
 ): Promise<TenantRow> {
   assertStaff(role);
   const db = getDatabase();
-  const [row] = await db
-    .select(SELECT_COLUMNS)
+  const rows = await db
+    .select({
+      ...SELECT_COLUMNS,
+      createdByUserId: tenants.createdByUserId,
+      propertyOwnerId: properties.ownerId,
+      memberUserId: propertyMembers.userId,
+      contractStatus: contracts.status,
+    })
     .from(tenants)
+    .leftJoin(contractTenants, eq(contractTenants.tenantId, tenants.id))
+    .leftJoin(contracts, eq(contracts.id, contractTenants.contractId))
+    .leftJoin(rooms, eq(rooms.id, contracts.roomId))
+    .leftJoin(properties, eq(properties.id, rooms.propertyId))
+    .leftJoin(
+      propertyMembers,
+      and(
+        eq(propertyMembers.propertyId, properties.id),
+        eq(propertyMembers.userId, userId),
+        eq(propertyMembers.status, "active"),
+      ),
+    )
     .where(eq(tenants.id, tenantId))
-    .limit(1);
+    .limit(50);
 
-  if (!row) throw new AppError("NOT_FOUND", "Không tìm thấy khách thuê.", []);
-  return row;
+  if (rows.length === 0) {
+    throw new AppError("NOT_FOUND", "Không tìm thấy khách thuê.", []);
+  }
+
+  // Enforce tenant scoping on both contracted tenants and unlinked/self-registered profiles.
+  const first = rows[0];
+  const linkedRows = rows.filter(
+    (r) => r.propertyOwnerId !== undefined && r.propertyOwnerId !== null,
+  );
+  if (linkedRows.length > 0) {
+    const hasAccess = linkedRows.some((r) =>
+      role === "owner" ? r.propertyOwnerId === userId : r.memberUserId === userId,
+    );
+    if (!hasAccess) {
+      throw new AppError("FORBIDDEN", "Bạn không có quyền truy cập hồ sơ khách thuê này.", []);
+    }
+  } else if (first.createdByUserId !== undefined && first.createdByUserId !== null) {
+    if (first.createdByUserId !== userId) {
+      throw new AppError("FORBIDDEN", "Bạn không có quyền truy cập hồ sơ khách thuê này.", []);
+    }
+  } else if (first.userId !== null && first.userId !== userId) {
+    throw new AppError("FORBIDDEN", "Bạn không có quyền truy cập hồ sơ khách thuê tự đăng ký này.", []);
+  }
+  return {
+    id: first.id,
+    userId: first.userId,
+    fullName: first.fullName,
+    phone: first.phone,
+    nationalId: first.nationalId,
+    birthDate: first.birthDate,
+    hometown: first.hometown,
+    vehicleNumber: first.vehicleNumber,
+    emergencyContactName: first.emergencyContactName,
+    emergencyContactPhone: first.emergencyContactPhone,
+    idCardFrontUrl: first.idCardFrontUrl,
+    idCardBackUrl: first.idCardBackUrl,
+    createdAt: first.createdAt,
+    updatedAt: first.updatedAt,
+  };
 }
 
 /**
@@ -104,13 +233,35 @@ export async function createTenant(
   }
 
   const db = getDatabase();
+
+  let resolvedUserId = input.userId ?? null;
+  if (!resolvedUserId && input.phone) {
+    const rawPhone = input.phone.trim();
+    const [existingUser] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.phone, rawPhone), eq(users.role, "tenant")))
+      .limit(1);
+    if (existingUser) {
+      resolvedUserId = existingUser.id;
+    }
+  }
+
   const [row] = await db
     .insert(tenants)
     .values({
       fullName,
       phone: input.phone?.trim() ?? null,
       birthDate: input.birthDate ?? null,
-      userId: input.userId ?? null,
+      userId: resolvedUserId,
+      createdByUserId: userId,
+      nationalIdEncrypted: input.nationalId?.trim() ?? null,
+      hometown: input.hometown?.trim() ?? null,
+      vehicleNumber: input.vehicleNumber?.trim() ?? null,
+      emergencyContactName: input.emergencyContactName?.trim() ?? null,
+      emergencyContactPhone: input.emergencyContactPhone?.trim() ?? null,
+      idCardFrontUrl: input.idCardFrontUrl?.trim() ?? null,
+      idCardBackUrl: input.idCardBackUrl?.trim() ?? null,
       linkedUserRole: "tenant",
     })
     .returning(SELECT_COLUMNS);
@@ -155,6 +306,34 @@ export async function updateTenant(
     updates.birthDate = input.birthDate;
   }
 
+  if (input.hometown !== undefined) {
+    updates.hometown = input.hometown?.trim() ?? null;
+  }
+
+  if (input.vehicleNumber !== undefined) {
+    updates.vehicleNumber = input.vehicleNumber?.trim() ?? null;
+  }
+
+  if (input.emergencyContactName !== undefined) {
+    updates.emergencyContactName = input.emergencyContactName?.trim() ?? null;
+  }
+
+  if (input.emergencyContactPhone !== undefined) {
+    updates.emergencyContactPhone = input.emergencyContactPhone?.trim() ?? null;
+  }
+
+  if (input.idCardFrontUrl !== undefined) {
+    updates.idCardFrontUrl = input.idCardFrontUrl?.trim() ?? null;
+  }
+
+  if (input.idCardBackUrl !== undefined) {
+    updates.idCardBackUrl = input.idCardBackUrl?.trim() ?? null;
+  }
+
+  if (input.nationalId !== undefined) {
+    updates.nationalIdEncrypted = input.nationalId?.trim() ?? null;
+  }
+
   const db = getDatabase();
   const [row] = await db
     .update(tenants)
@@ -176,9 +355,9 @@ export async function deleteTenant(
 ): Promise<void> {
   assertStaff(role);
 
-  // Verify exists first
+  const db = getDatabase();
+  // Verify access and existence via getTenant
   await getTenant(userId, role, tenantId);
 
-  const db = getDatabase();
   await db.delete(tenants).where(eq(tenants.id, tenantId));
 }

@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
-import { getAuthContext } from "../../../../lib/auth/with-auth";
+import { AppError } from "../../../../errors/app-error";
+import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import {
   deleteInvoice,
   getInvoice,
@@ -13,7 +14,7 @@ type Params = { params: Promise<{ invoiceId: string }> };
 // GET /api/invoices/[invoiceId]
 export async function GET(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { invoiceId } = await params;
     const invoice = await getInvoice(ctx.userId, ctx.role, invoiceId);
     return successResponse({ invoice });
@@ -25,14 +26,12 @@ export async function GET(request: NextRequest, { params }: Params): Promise<Res
 // PATCH /api/invoices/[invoiceId]
 export async function PATCH(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { invoiceId } = await params;
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body !== "object") {
-      return errorResponse(
-        Object.assign(new Error("Request body must be JSON."), { code: "VALIDATION_ERROR" }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "Request body must be JSON."));
     }
 
     const { status } = body as Record<string, unknown>;
@@ -46,10 +45,7 @@ export async function PATCH(request: NextRequest, { params }: Params): Promise<R
 
     if (typeof status !== "string" || !VALID_STATUSES.includes(status as InvoiceStatus)) {
       return errorResponse(
-        Object.assign(
-          new Error(`status must be one of: ${VALID_STATUSES.join(", ")}.`),
-          { code: "VALIDATION_ERROR" },
-        ),
+        new AppError("VALIDATION_ERROR", `status must be one of: ${VALID_STATUSES.join(", ")}.`),
       );
     }
 
@@ -63,7 +59,7 @@ export async function PATCH(request: NextRequest, { params }: Params): Promise<R
 // DELETE /api/invoices/[invoiceId]
 export async function DELETE(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { invoiceId } = await params;
     await deleteInvoice(ctx.userId, ctx.role, invoiceId);
     return successResponse({ deleted: true });

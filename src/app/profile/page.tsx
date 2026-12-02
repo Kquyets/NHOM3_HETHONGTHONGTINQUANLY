@@ -1,7 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
@@ -16,25 +16,21 @@ import {
   CheckCircle,
   Eye,
   EyeSlash,
-  Clock,
   Bell,
   Check,
   WarningCircle,
-  Wrench,
-  Receipt,
   FloppyDisk,
   ArrowRight,
-  Shield,
-  Key,
   Door,
   CalendarBlank,
   DeviceMobile,
   CheckFat,
-  IdentificationBadge,
 } from "@phosphor-icons/react";
 
+import { AppHeader } from "../../components/layout/app-header";
 import { apiClient } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
+import { formatPhoneNumber } from "../../utils/format";
 import type { ProfileData } from "../../modules/profile/profile.service";
 
 type TabKey = "info" | "password" | "notifications" | "permissions";
@@ -66,12 +62,47 @@ export default function ProfilePage() {
   const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  // Notifications preference toggles
+  // Notifications preference toggles (persisted in localStorage)
   const [notifInvoice, setNotifInvoice] = useState(true);
   const [notifMaintenance, setNotifMaintenance] = useState(true);
   const [notifPayment, setNotifPayment] = useState(true);
   const [notifSystem, setNotifSystem] = useState(true);
+  const [notifPrefsReady, setNotifPrefsReady] = useState(false);
   const [notifSavedToast, setNotifSavedToast] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("hm_notif_prefs");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Record<string, boolean>>;
+        if (typeof parsed.invoice === "boolean") setNotifInvoice(parsed.invoice);
+        if (typeof parsed.maintenance === "boolean") setNotifMaintenance(parsed.maintenance);
+        if (typeof parsed.payment === "boolean") setNotifPayment(parsed.payment);
+        if (typeof parsed.system === "boolean") setNotifSystem(parsed.system);
+      }
+    } catch {
+      // Ignore storage errors
+    } finally {
+      setNotifPrefsReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!notifPrefsReady) return;
+    try {
+      window.localStorage.setItem(
+        "hm_notif_prefs",
+        JSON.stringify({
+          invoice: notifInvoice,
+          maintenance: notifMaintenance,
+          payment: notifPayment,
+          system: notifSystem,
+        }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [notifPrefsReady, notifInvoice, notifMaintenance, notifPayment, notifSystem]);
 
   // Password strength logic
   const hasMinLength = newPassword.length >= 8;
@@ -97,19 +128,7 @@ export default function ProfilePage() {
     "var(--color-success, #10b981)",
   ][pwStrength];
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace("/login");
-    }
-  }, [authLoading, user, router]);
-
-  useEffect(() => {
-    if (user) {
-      void loadProfile();
-    }
-  }, [user]);
-
-  const loadProfile = async () => {
+  const loadProfile = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -122,7 +141,19 @@ export default function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.replace("/login");
+    }
+  }, [authLoading, user, router]);
+
+  useEffect(() => {
+    if (user) {
+      void loadProfile();
+    }
+  }, [user, loadProfile]);
 
   const handleUpdateInfo = async (e: FormEvent) => {
     e.preventDefault();
@@ -193,22 +224,28 @@ export default function ProfilePage() {
 
   if (authLoading || (loading && !profile)) {
     return (
-      <main className="main-container" style={{ maxWidth: 1040, margin: "0 auto", padding: "var(--space-3) var(--space-2)" }}>
-        <div style={{ display: "grid", gap: "var(--space-3)" }}>
-          <div className="skeleton" style={{ height: 140, borderRadius: "var(--radius-lg)" }} />
-          <div className="card skeleton" style={{ height: 380, borderRadius: "var(--radius-lg)" }} />
-        </div>
-      </main>
+      <div className="app-shell">
+        <AppHeader />
+        <main className="main-container" style={{ maxWidth: 1040, margin: "0 auto", padding: "var(--space-3) var(--space-2)" }}>
+          <div style={{ display: "grid", gap: "var(--space-3)" }}>
+            <div className="skeleton" style={{ height: 140, borderRadius: "var(--radius-lg)" }} />
+            <div className="card skeleton" style={{ height: 380, borderRadius: "var(--radius-lg)" }} />
+          </div>
+        </main>
+      </div>
     );
   }
 
   if (error) {
     return (
-      <main className="main-container" style={{ maxWidth: 1040, margin: "0 auto", padding: "var(--space-3) var(--space-2)" }}>
-        <div className="alert-error" role="alert">
-          {error}
-        </div>
-      </main>
+      <div className="app-shell">
+        <AppHeader />
+        <main className="main-container" style={{ maxWidth: 1040, margin: "0 auto", padding: "var(--space-3) var(--space-2)" }}>
+          <div className="alert-error" role="alert">
+            {error}
+          </div>
+        </main>
+      </div>
     );
   }
 
@@ -240,7 +277,9 @@ export default function ProfilePage() {
   const RoleBadgeIcon = roleBadgeStyle.icon;
 
   return (
-    <main className="main-container" style={{ maxWidth: 1040, margin: "0 auto", padding: "var(--space-3) var(--space-2)" }}>
+    <div className="app-shell">
+      <AppHeader />
+      <main className="main-container" style={{ maxWidth: 1040, margin: "0 auto", padding: "var(--space-3) var(--space-2)" }}>
       {/* ── Page Header ── */}
       <div style={{ marginBottom: "var(--space-3)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--text-xs)", color: "var(--color-fg-3)", marginBottom: 4 }}>
@@ -322,7 +361,7 @@ export default function ProfilePage() {
               </span>
               {profile?.phone && (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <Phone size={13} /> {profile.phone}
+                  <Phone size={13} /> {formatPhoneNumber(profile.phone)}
                 </span>
               )}
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -544,7 +583,7 @@ export default function ProfilePage() {
                     id="infoPhone"
                     type="tel"
                     className="form-control"
-                    placeholder="Ví dụ: 0912345678"
+                    placeholder="Ví dụ: 0912.345.678"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                   />
@@ -1171,6 +1210,7 @@ export default function ProfilePage() {
           </div>
         </div>
       )}
-    </main>
+      </main>
+    </div>
   );
 }

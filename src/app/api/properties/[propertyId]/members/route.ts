@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
-import { getAuthContext } from "../../../../../lib/auth/with-auth";
+import { AppError } from "../../../../../errors/app-error";
+import { requireAuthContext } from "../../../../../lib/auth/with-auth";
 import {
   addPropertyMember,
   listPropertyMembers,
@@ -12,7 +13,7 @@ type Params = { params: Promise<{ propertyId: string }> };
 // GET /api/properties/[propertyId]/members — List managers
 export async function GET(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { propertyId } = await params;
     const members = await listPropertyMembers(ctx.userId, ctx.role, propertyId);
     return successResponse({ members, total: members.length });
@@ -24,14 +25,12 @@ export async function GET(request: NextRequest, { params }: Params): Promise<Res
 // POST /api/properties/[propertyId]/members — Add manager
 export async function POST(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { propertyId } = await params;
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body.emailOrPhone !== "string" || !body.emailOrPhone.trim()) {
-      return errorResponse(
-        Object.assign(new Error("emailOrPhone is required."), { code: "VALIDATION_ERROR" }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "emailOrPhone is required."));
     }
 
     const member = await addPropertyMember(
@@ -50,17 +49,13 @@ export async function POST(request: NextRequest, { params }: Params): Promise<Re
 // DELETE /api/properties/[propertyId]/members — Remove manager
 export async function DELETE(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { propertyId } = await params;
     const { searchParams } = new URL(request.url);
     const memberId = searchParams.get("memberId");
 
     if (!memberId) {
-      return errorResponse(
-        Object.assign(new Error("memberId query parameter is required."), {
-          code: "VALIDATION_ERROR",
-        }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "memberId query parameter is required."));
     }
 
     await removePropertyMember(ctx.userId, ctx.role, propertyId, memberId);

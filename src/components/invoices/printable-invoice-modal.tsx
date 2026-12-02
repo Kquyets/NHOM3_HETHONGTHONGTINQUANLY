@@ -1,16 +1,12 @@
 "use client";
 
+import { useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Printer, X, DownloadSimple, QrCode } from "@phosphor-icons/react";
+import { Printer, X } from "@phosphor-icons/react";
 import type { InvoiceDetail, InvoiceRow } from "../../modules/invoices/invoice.service";
 import { numberToVietnameseWords } from "../../utils/vietnamese-currency-words";
 import { buildVietQrUrl, getBankInfo } from "../../utils/vietqr";
-
-const money = new Intl.NumberFormat("vi-VN", {
-  style: "currency",
-  currency: "VND",
-  maximumFractionDigits: 0,
-});
+import { money } from "../../utils/format";
 
 export type PrintableInvoiceModalProps = {
   invoice: InvoiceDetail | InvoiceRow | null;
@@ -18,6 +14,15 @@ export type PrintableInvoiceModalProps = {
 };
 
 export function PrintableInvoiceModal({ invoice, onClose }: PrintableInvoiceModalProps) {
+  useEffect(() => {
+    if (!invoice) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [invoice, onClose]);
+
   if (!invoice) return null;
 
   const handlePrint = () => {
@@ -68,7 +73,7 @@ export function PrintableInvoiceModal({ invoice, onClose }: PrintableInvoiceModa
 
   return (
     <AnimatePresence>
-      <div className="printable-modal-overlay">
+      <div className="printable-modal-overlay" role="dialog" aria-modal="true" aria-label="Chi tiết phiếu thu">
         <style dangerouslySetInnerHTML={{ __html: `
           .printable-modal-overlay {
             position: fixed;
@@ -376,6 +381,7 @@ export function PrintableInvoiceModal({ invoice, onClose }: PrintableInvoiceModa
               </div>
 
               <div style={{ textAlign: "center", flexShrink: 0 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={qrUrl}
                   alt="Mã VietQR thanh toán"

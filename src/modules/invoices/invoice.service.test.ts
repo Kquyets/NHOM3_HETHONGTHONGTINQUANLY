@@ -49,7 +49,16 @@ vi.mock("../../lib/database/schema", () => ({
     note: "note",
     createdAt: "createdAt",
   },
-  contracts: { id: "id", roomId: "roomId" },
+  meterReadings: {
+    id: "id",
+    roomId: "roomId",
+    utilityType: "utilityType",
+    billingPeriod: "billingPeriod",
+    previousValue: "previousValue",
+    currentValue: "currentValue",
+    unitPriceSnapshot: "unitPriceSnapshot",
+  },
+  contracts: { id: "id", roomId: "roomId", monthlyRentSnapshot: "monthlyRentSnapshot", status: "status" },
   rooms: { id: "id", propertyId: "propertyId", roomNumber: "roomNumber" },
   properties: { id: "id", ownerId: "ownerId", name: "name", address: "address" },
   propertyMembers: { id: "id", propertyId: "propertyId", userId: "userId", status: "status" },
@@ -61,11 +70,25 @@ vi.mock("drizzle-orm", () => ({
   and: vi.fn((...args) => ({ type: "and", args })),
   desc: vi.fn((col) => ({ type: "desc", col })),
   asc: vi.fn((col) => ({ type: "asc", col })),
+  inArray: vi.fn().mockReturnValue({ type: "inArray" }),
 }));
 
-function chain(result: unknown[]) {
+type MockQueryBuilder = {
+  from: ReturnType<typeof vi.fn>;
+  where: ReturnType<typeof vi.fn>;
+  innerJoin: ReturnType<typeof vi.fn>;
+  leftJoin: ReturnType<typeof vi.fn>;
+  orderBy: ReturnType<typeof vi.fn>;
+  limit: ReturnType<typeof vi.fn>;
+  values: ReturnType<typeof vi.fn>;
+  set: ReturnType<typeof vi.fn>;
+  returning: ReturnType<typeof vi.fn>;
+  then: (resolve?: (val: unknown[]) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown>;
+};
+
+function chain(result: unknown[]): MockQueryBuilder {
   const p = Promise.resolve(result);
-  const obj: any = {
+  const obj: MockQueryBuilder = {
     from: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
     innerJoin: vi.fn().mockReturnThis(),
@@ -75,7 +98,7 @@ function chain(result: unknown[]) {
     values: vi.fn().mockReturnThis(),
     set: vi.fn().mockReturnThis(),
     returning: vi.fn().mockResolvedValue(result),
-    then: (resolve: any, reject: any) => p.then(resolve, reject),
+    then: (resolve, reject) => p.then(resolve, reject),
   };
   return obj;
 }
@@ -84,6 +107,7 @@ import {
   listInvoices,
   getInvoice,
   createInvoice,
+  batchGenerateInvoices,
   updateInvoiceStatus,
   addPayment,
   deleteInvoice,
@@ -128,6 +152,20 @@ describe("listInvoices", () => {
     expect(result).toHaveLength(1);
   });
 
+  it("deduplicates invoices across multiple tenants and computes paidAmount", async () => {
+    mockDb.select
+      .mockReturnValueOnce(
+        chain([
+          { ...mockInvoice, tenantName: "Người A" },
+          { ...mockInvoice, tenantName: "Người B" },
+        ]),
+      )
+      .mockReturnValueOnce(chain([{ invoiceId: INVOICE_ID, amount: 1500000 }]));
+    const result = await listInvoices(OWNER.userId, OWNER.role);
+    expect(result).toHaveLength(1);
+    expect(result[0].paidAmount).toBe(1500000);
+  });
+
   it("throws FORBIDDEN for tenant role", async () => {
     await expect(listInvoices(TENANT_USER.userId, TENANT_USER.role)).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -163,6 +201,7 @@ describe("getInvoice", () => {
 // ---------------------------------------------------------------------------
 describe("createInvoice", () => {
   it("creates invoice and items", async () => {
+    mockDb.select.mockReturnValueOnce(chain([{ id: CONTRACT_ID }])); // assertContractAccess
     mockDb.insert
       .mockReturnValueOnce(chain([mockInvoice])) // invoice
       .mockReturnValueOnce(chain([]));           // items
@@ -176,6 +215,18 @@ describe("createInvoice", () => {
       ],
     });
     expect(result.id).toBe(INVOICE_ID);
+  });
+
+  it("throws FORBIDDEN when creating invoice for unauthorized contract", async () => {
+    mockDb.select.mockReturnValueOnce(chain([])); // assertContractAccess fails
+    await expect(
+      createInvoice(OWNER.userId, OWNER.role, {
+        contractId: "other-contract",
+        billingPeriodStart: "2025-02-01",
+        totalAmount: 1000000,
+        items: [],
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("throws VALIDATION_ERROR when billingPeriodStart is not 1st of month", async () => {
@@ -256,6 +307,96 @@ describe("addPayment", () => {
         method: "cash",
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+
+  it("throws BUSINESS_RULE_ERROR when adding payment to a cancelled invoice", async () => {
+    mockDb.select
+      .mockReturnValueOnce(chain([{ ...mockInvoice, status: "cancelled" }]))
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([]));
+    await expect(
+      addPayment(OWNER.userId, OWNER.role, INVOICE_ID, { amount: 100000, method: "cash" }),
+    ).rejects.toMatchObject({ code: "BUSINESS_RULE_ERROR" });
+  });
+
+  it("throws VALIDATION_ERROR when payment exceeds remaining invoice balance", async () => {
+    mockDb.select
+      .mockReturnValueOnce(chain([mockInvoice]))
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([{ id: "p-prev", invoiceId: INVOICE_ID, amount: 3000000, paidAt: new Date(), method: "cash", reference: null, note: null, createdAt: new Date() }]));
+    await expect(
+      addPayment(OWNER.userId, OWNER.role, INVOICE_ID, { amount: 600000, method: "cash" }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// batchGenerateInvoices
+// ---------------------------------------------------------------------------
+describe("batchGenerateInvoices", () => {
+  it("batches invoices for active contracts", async () => {
+    // 0. assertPropertyAccess
+    mockDb.select.mockReturnValueOnce(chain([{ id: "prop-1" }]));
+    // 1. activeContracts
+    mockDb.select.mockReturnValueOnce(
+      chain([
+        {
+          id: "contract-1",
+          roomId: "room-1",
+          rentalPrice: 3000000,
+          roomNumber: "101",
+        },
+      ]),
+    );
+    // 2. check existing invoice
+    mockDb.select.mockReturnValueOnce(chain([]));
+    // 3. check electricity meter reading
+    mockDb.select.mockReturnValueOnce(
+      chain([
+        {
+          id: "meter-1",
+          previousValue: "100",
+          currentValue: "150",
+          unitPriceSnapshot: 3800,
+        },
+      ]),
+    );
+    // 4. insert invoice
+    mockDb.insert
+      .mockReturnValueOnce(chain([mockInvoice])) // invoice
+      .mockReturnValueOnce(chain([])); // invoiceItems
+
+    const result = await batchGenerateInvoices(OWNER.userId, OWNER.role, {
+      propertyId: "prop-1",
+      billingPeriodStart: "2025-03-01",
+    });
+
+    expect(result.generatedCount).toBe(1);
+    expect(result.skippedCount).toBe(0);
+  });
+
+  it("skips when invoice already exists", async () => {
+    mockDb.select.mockReturnValueOnce(chain([{ id: "prop-1" }])); // assertPropertyAccess
+    mockDb.select.mockReturnValueOnce(
+      chain([
+        {
+          id: "contract-1",
+          roomId: "room-1",
+          rentalPrice: 3000000,
+          roomNumber: "101",
+        },
+      ]),
+    );
+    // existing invoice exists
+    mockDb.select.mockReturnValueOnce(chain([{ id: "existing-inv" }]));
+
+    const result = await batchGenerateInvoices(OWNER.userId, OWNER.role, {
+      propertyId: "prop-1",
+      billingPeriodStart: "2025-03-01",
+    });
+
+    expect(result.generatedCount).toBe(0);
+    expect(result.skippedCount).toBe(1);
   });
 });
 

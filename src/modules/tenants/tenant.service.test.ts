@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockDb = {
   select: vi.fn(),
+  selectDistinct: vi.fn(),
   insert: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
@@ -16,21 +17,35 @@ vi.mock("../../lib/database/schema", () => ({
   tenants: {
     id: "id",
     userId: "userId",
+    createdByUserId: "createdByUserId",
     linkedUserRole: "linkedUserRole",
     fullName: "fullName",
     nationalIdEncrypted: "nationalIdEncrypted",
     phone: "phone",
     birthDate: "birthDate",
+    hometown: "hometown",
+    vehicleNumber: "vehicleNumber",
+    emergencyContactName: "emergencyContactName",
+    emergencyContactPhone: "emergencyContactPhone",
+    idCardFrontUrl: "idCardFrontUrl",
+    idCardBackUrl: "idCardBackUrl",
     createdAt: "createdAt",
     updatedAt: "updatedAt",
     $inferInsert: {},
   },
+  contracts: { id: "id", roomId: "roomId" },
+  contractTenants: { contractId: "contractId", tenantId: "tenantId" },
+  rooms: { id: "id", propertyId: "propertyId" },
+  properties: { id: "id", ownerId: "ownerId" },
+  propertyMembers: { propertyId: "propertyId", userId: "userId", status: "status" },
+  users: { id: "id", phone: "phone", role: "role" },
 }));
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn().mockReturnValue({ type: "eq" }),
   and: vi.fn((...args) => ({ type: "and", args })),
   ilike: vi.fn().mockReturnValue({ type: "ilike" }),
   or: vi.fn((...args) => ({ type: "or", args })),
+  isNull: vi.fn().mockReturnValue({ type: "isNull" }),
   asc: vi.fn((col) => ({ type: "asc", col })),
 }));
 
@@ -38,6 +53,8 @@ function chain(result: unknown[]) {
   return {
     from: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    leftJoin: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockResolvedValue(result),
     limit: vi.fn().mockResolvedValue(result),
     values: vi.fn().mockReturnThis(),
@@ -76,14 +93,14 @@ beforeEach(() => vi.clearAllMocks());
 // ---------------------------------------------------------------------------
 describe("listTenants", () => {
   it("returns tenants for owner", async () => {
-    mockDb.select.mockReturnValueOnce(chain([mockTenant]));
+    mockDb.selectDistinct.mockReturnValueOnce(chain([mockTenant]));
     const result = await listTenants(OWNER.userId, OWNER.role);
     expect(result).toHaveLength(1);
     expect(result[0].fullName).toBe("Nguyễn Văn A");
   });
 
   it("returns tenants for manager", async () => {
-    mockDb.select.mockReturnValueOnce(chain([mockTenant]));
+    mockDb.selectDistinct.mockReturnValueOnce(chain([mockTenant]));
     const result = await listTenants(MANAGER.userId, MANAGER.role);
     expect(result).toHaveLength(1);
   });
@@ -117,17 +134,49 @@ describe("getTenant", () => {
       code: "FORBIDDEN",
     });
   });
+
+  it("throws FORBIDDEN when tenant belongs to another owner's property", async () => {
+    mockDb.select.mockReturnValueOnce(
+      chain([{ ...mockTenant, propertyOwnerId: "other-owner", memberUserId: null }]),
+    );
+    await expect(getTenant(OWNER.userId, OWNER.role, TENANT_ID)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("throws FORBIDDEN when unlinked tenant was created by another landlord", async () => {
+    mockDb.select.mockReturnValueOnce(
+      chain([{ ...mockTenant, createdByUserId: "other-owner" }]),
+    );
+    await expect(getTenant(OWNER.userId, OWNER.role, TENANT_ID)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("throws FORBIDDEN when unlinked tenant is a self-registered tenant account", async () => {
+    mockDb.select.mockReturnValueOnce(
+      chain([{ ...mockTenant, userId: "self-tenant-u1", createdByUserId: null }]),
+    );
+    await expect(getTenant(OWNER.userId, OWNER.role, TENANT_ID)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
 // createTenant
 // ---------------------------------------------------------------------------
 describe("createTenant", () => {
-  it("creates tenant for owner", async () => {
+  it("creates tenant for owner and auto-resolves userId if phone matches", async () => {
+    mockDb.select.mockReturnValueOnce(chain([])); // check existing user by phone
     mockDb.insert.mockReturnValueOnce(chain([mockTenant]));
     const result = await createTenant(OWNER.userId, OWNER.role, {
       fullName: "Nguyễn Văn A",
       phone: "0901234567",
+      hometown: "Bắc Ninh",
+      vehicleNumber: "99K1-8888",
+      emergencyContactName: "Nguyễn Văn B",
+      emergencyContactPhone: "0912345678",
     });
     expect(result.fullName).toBe("Nguyễn Văn A");
   });

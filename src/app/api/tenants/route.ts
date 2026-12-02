@@ -1,12 +1,13 @@
 import { type NextRequest } from "next/server";
-import { getAuthContext } from "../../../lib/auth/with-auth";
+import { AppError } from "../../../errors/app-error";
+import { requireAuthContext } from "../../../lib/auth/with-auth";
 import { createTenant, listTenants } from "../../../modules/tenants/tenant.service";
 import { errorResponse, successResponse } from "../../../utils/api-response";
 
 // GET /api/tenants — list all tenants (owner, manager only)
 export async function GET(request: NextRequest): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const data = await listTenants(ctx.userId, ctx.role);
     return successResponse({ tenants: data, total: data.length });
   } catch (error) {
@@ -17,21 +18,29 @@ export async function GET(request: NextRequest): Promise<Response> {
 // POST /api/tenants — create tenant profile (owner, manager only)
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body !== "object") {
-      return errorResponse(
-        Object.assign(new Error("Request body must be JSON."), { code: "VALIDATION_ERROR" }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "Request body must be JSON."));
     }
 
-    const { fullName, phone, birthDate, userId } = body as Record<string, unknown>;
+    const {
+      fullName,
+      phone,
+      birthDate,
+      userId,
+      nationalId,
+      hometown,
+      vehicleNumber,
+      emergencyContactName,
+      emergencyContactPhone,
+      idCardFrontUrl,
+      idCardBackUrl,
+    } = body as Record<string, unknown>;
 
     if (typeof fullName !== "string" || !fullName.trim()) {
-      return errorResponse(
-        Object.assign(new Error("fullName is required."), { code: "VALIDATION_ERROR" }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "fullName is required."));
     }
 
     const tenant = await createTenant(ctx.userId, ctx.role, {
@@ -39,6 +48,13 @@ export async function POST(request: NextRequest): Promise<Response> {
       phone: typeof phone === "string" ? phone : null,
       birthDate: typeof birthDate === "string" ? birthDate : null,
       userId: typeof userId === "string" ? userId : null,
+      nationalId: typeof nationalId === "string" ? nationalId : null,
+      hometown: typeof hometown === "string" ? hometown : null,
+      vehicleNumber: typeof vehicleNumber === "string" ? vehicleNumber : null,
+      emergencyContactName: typeof emergencyContactName === "string" ? emergencyContactName : null,
+      emergencyContactPhone: typeof emergencyContactPhone === "string" ? emergencyContactPhone : null,
+      idCardFrontUrl: typeof idCardFrontUrl === "string" ? idCardFrontUrl : null,
+      idCardBackUrl: typeof idCardBackUrl === "string" ? idCardBackUrl : null,
     });
 
     return successResponse({ tenant }, { status: 201 });

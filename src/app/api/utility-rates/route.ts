@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
-import { getAuthContext } from "../../../lib/auth/with-auth";
+import { AppError } from "../../../errors/app-error";
+import { requireAuthContext } from "../../../lib/auth/with-auth";
 import {
   createUtilityRate,
   listUtilityRates,
@@ -10,7 +11,7 @@ import { errorResponse, successResponse } from "../../../utils/api-response";
 // GET /api/utility-rates
 export async function GET(request: NextRequest): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { searchParams } = new URL(request.url);
     const propertyId = searchParams.get("propertyId") ?? undefined;
     const data = await listUtilityRates(ctx.userId, ctx.role, propertyId);
@@ -23,13 +24,11 @@ export async function GET(request: NextRequest): Promise<Response> {
 // POST /api/utility-rates
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body !== "object") {
-      return errorResponse(
-        Object.assign(new Error("Request body must be JSON."), { code: "VALIDATION_ERROR" }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "Request body must be JSON."));
     }
 
     const { propertyId, utilityType, unitPrice, effectiveFrom, effectiveTo } =
@@ -40,11 +39,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       (utilityType !== "electricity" && utilityType !== "water") ||
       typeof effectiveFrom !== "string"
     ) {
-      return errorResponse(
-        Object.assign(new Error("Missing or invalid required fields."), {
-          code: "VALIDATION_ERROR",
-        }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "Missing or invalid required fields."));
     }
 
     const rate = await createUtilityRate(ctx.userId, ctx.role, {

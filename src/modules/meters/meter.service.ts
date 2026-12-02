@@ -35,6 +35,20 @@ export type CreateMeterReadingInput = {
   unitPriceSnapshot: number;
 };
 
+export type BatchReadingItem = {
+  roomId: string;
+  utilityType: UtilityType;
+  previousValue: number;
+  currentValue: number;
+  unitPriceSnapshot?: number;
+};
+
+export type BatchRecordInput = {
+  propertyId: string;
+  billingPeriod: string;
+  items: BatchReadingItem[];
+};
+
 export type UtilityRateRow = {
   id: string;
   propertyId: string;
@@ -60,6 +74,43 @@ export type CreateUtilityRateInput = {
 function assertStaff(role: string): void {
   if (role !== "owner" && role !== "manager") {
     throw new AppError("FORBIDDEN", "Chỉ chủ nhà và quản lý mới có quyền truy cập.", []);
+  }
+}
+
+async function assertPropertyAccess(
+  userId: string,
+  role: string,
+  propertyId: string,
+): Promise<void> {
+  assertStaff(role);
+  const db = getDatabase();
+
+  if (role === "owner") {
+    const [prop] = await db
+      .select({ id: properties.id })
+      .from(properties)
+      .where(and(eq(properties.id, propertyId), eq(properties.ownerId, userId)))
+      .limit(1);
+    if (!prop) {
+      throw new AppError("FORBIDDEN", "Bạn không có quyền thao tác với tòa nhà này.", []);
+    }
+    return;
+  }
+
+  const [member] = await db
+    .select({ id: propertyMembers.id })
+    .from(propertyMembers)
+    .where(
+      and(
+        eq(propertyMembers.propertyId, propertyId),
+        eq(propertyMembers.userId, userId),
+        eq(propertyMembers.status, "active"),
+      ),
+    )
+    .limit(1);
+
+  if (!member) {
+    throw new AppError("FORBIDDEN", "Bạn không có quyền quản lý tòa nhà này.", []);
   }
 }
 
@@ -91,15 +142,20 @@ export async function listMeterReadings(
   };
 
   if (role === "owner") {
+    const conditions = [eq(properties.ownerId, userId)];
+    if (propertyId) {
+      conditions.push(eq(meterReadings.propertyId, propertyId));
+    }
     return db
       .select(cols)
       .from(meterReadings)
       .innerJoin(rooms, eq(rooms.id, meterReadings.roomId))
       .innerJoin(properties, eq(properties.id, meterReadings.propertyId))
+      .where(and(...conditions))
       .orderBy(desc(meterReadings.billingPeriod));
   }
 
-  return db
+  const query = db
     .select(cols)
     .from(meterReadings)
     .innerJoin(rooms, eq(rooms.id, meterReadings.roomId))
@@ -111,8 +167,14 @@ export async function listMeterReadings(
         eq(propertyMembers.userId, userId),
         eq(propertyMembers.status, "active"),
       ),
-    )
-    .orderBy(desc(meterReadings.billingPeriod));
+    );
+
+  if (propertyId) {
+    return query
+      .where(eq(meterReadings.propertyId, propertyId))
+      .orderBy(desc(meterReadings.billingPeriod));
+  }
+  return query.orderBy(desc(meterReadings.billingPeriod));
 }
 
 export async function getMeterReading(
@@ -130,6 +192,8 @@ export async function getMeterReading(
       roomNumber: rooms.roomNumber,
       propertyId: meterReadings.propertyId,
       propertyName: properties.name,
+      propertyOwnerId: properties.ownerId,
+      memberUserId: propertyMembers.userId,
       utilityType: meterReadings.utilityType,
       billingPeriod: meterReadings.billingPeriod,
       previousValue: meterReadings.previousValue,
@@ -141,11 +205,38 @@ export async function getMeterReading(
     .from(meterReadings)
     .innerJoin(rooms, eq(rooms.id, meterReadings.roomId))
     .innerJoin(properties, eq(properties.id, meterReadings.propertyId))
+    .leftJoin(
+      propertyMembers,
+      and(
+        eq(propertyMembers.propertyId, properties.id),
+        eq(propertyMembers.userId, userId),
+        eq(propertyMembers.status, "active"),
+      ),
+    )
     .where(eq(meterReadings.id, readingId))
     .limit(1);
 
   if (!row) throw new AppError("NOT_FOUND", "Không tìm thấy chỉ số điện nước.", []);
-  return row;
+
+  const hasAccess = role === "owner" ? row.propertyOwnerId === userId : row.memberUserId === userId;
+  if (!hasAccess) {
+    throw new AppError("FORBIDDEN", "Bạn không có quyền truy cập chỉ số điện nước này.", []);
+  }
+
+  return {
+    id: row.id,
+    roomId: row.roomId,
+    roomNumber: row.roomNumber,
+    propertyId: row.propertyId,
+    propertyName: row.propertyName,
+    utilityType: row.utilityType,
+    billingPeriod: row.billingPeriod,
+    previousValue: row.previousValue,
+    currentValue: row.currentValue,
+    utilityRateId: row.utilityRateId,
+    unitPriceSnapshot: row.unitPriceSnapshot,
+    createdAt: row.createdAt,
+  };
 }
 
 export async function createMeterReading(
@@ -155,13 +246,13 @@ export async function createMeterReading(
 ): Promise<MeterReadingRow> {
   assertStaff(role);
 
-  if (input.previousValue < 0) {
+  if (!Number.isFinite(input.previousValue) || input.previousValue < 0) {
     throw new AppError("VALIDATION_ERROR", "Chỉ số cũ không được âm.", [
       { field: "previousValue", message: "Chỉ số cũ phải lớn hơn hoặc bằng 0." },
     ]);
   }
 
-  if (input.currentValue < input.previousValue) {
+  if (!Number.isFinite(input.currentValue) || input.currentValue < input.previousValue) {
     throw new AppError("VALIDATION_ERROR", "Chỉ số mới không được nhỏ hơn chỉ số cũ.", [
       { field: "currentValue", message: "Chỉ số mới phải lớn hơn hoặc bằng chỉ số cũ." },
     ]);
@@ -175,7 +266,19 @@ export async function createMeterReading(
     ]);
   }
 
+  await assertPropertyAccess(userId, role, input.propertyId);
+
   const db = getDatabase();
+  const [room] = await db
+    .select({ id: rooms.id })
+    .from(rooms)
+    .where(and(eq(rooms.id, input.roomId), eq(rooms.propertyId, input.propertyId)))
+    .limit(1);
+
+  if (!room) {
+    throw new AppError("NOT_FOUND", "Phòng không tồn tại trong tòa nhà đã chọn.", []);
+  }
+
   const [row] = await db
     .insert(meterReadings)
     .values({
@@ -205,6 +308,74 @@ export async function createMeterReading(
   return { ...row, roomNumber: "", propertyName: "" } as MeterReadingRow;
 }
 
+export async function batchRecordMeterReadings(
+  userId: string,
+  role: string,
+  input: BatchRecordInput,
+): Promise<{ count: number }> {
+  assertStaff(role);
+  if (!input.items || input.items.length === 0) return { count: 0 };
+
+  const parts = input.billingPeriod.split("-");
+  if (parts.length !== 3 || parts[2] !== "01") {
+    throw new AppError("VALIDATION_ERROR", "Kỳ tính tiền phải là ngày đầu tiên của tháng (YYYY-MM-01).", [
+      { field: "billingPeriod", message: "Kỳ hóa đơn phải bắt đầu từ ngày 01 của tháng." },
+    ]);
+  }
+
+  const db = getDatabase();
+
+  const rates = await listUtilityRates(userId, role, input.propertyId);
+  let elecRate = rates.find((r) => r.utilityType === "electricity");
+  let waterRate = rates.find((r) => r.utilityType === "water");
+
+  let recordedCount = 0;
+  for (const item of input.items) {
+    if (item.previousValue < 0 || item.currentValue < item.previousValue) continue;
+    let rate = item.utilityType === "electricity" ? elecRate : waterRate;
+
+    if (!rate) {
+      const defaultPrice = item.unitPriceSnapshot || (item.utilityType === "electricity" ? 3800 : 25000);
+      const [newRate] = await db
+        .insert(utilityRates)
+        .values({
+          propertyId: input.propertyId,
+          utilityType: item.utilityType,
+          unitPrice: defaultPrice,
+          effectiveFrom: `${input.billingPeriod.slice(0, 7)}-01`,
+        })
+        .returning();
+      if (newRate) {
+        rate = newRate as unknown as typeof rate;
+        if (item.utilityType === "electricity") elecRate = rate;
+        else waterRate = rate;
+      }
+    }
+
+    if (!rate?.id) {
+      throw new AppError("BUSINESS_RULE_ERROR", "Chưa có biểu giá hợp lệ để lưu chỉ số cho tòa nhà này.", []);
+    }
+
+    const price = item.unitPriceSnapshot || rate.unitPrice || (item.utilityType === "electricity" ? 3800 : 25000);
+
+    await db
+      .insert(meterReadings)
+      .values({
+        roomId: item.roomId,
+        propertyId: input.propertyId,
+        utilityType: item.utilityType,
+        billingPeriod: input.billingPeriod,
+        previousValue: String(item.previousValue),
+        currentValue: String(item.currentValue),
+        utilityRateId: rate.id,
+        unitPriceSnapshot: price,
+      });
+    recordedCount++;
+  }
+
+  return { count: recordedCount };
+}
+
 export async function deleteMeterReading(
   userId: string,
   role: string,
@@ -232,18 +403,53 @@ export async function listUtilityRates(
   assertStaff(role);
   const db = getDatabase();
 
-  return db
-    .select({
-      id: utilityRates.id,
-      propertyId: utilityRates.propertyId,
-      utilityType: utilityRates.utilityType,
-      unitPrice: utilityRates.unitPrice,
-      effectiveFrom: utilityRates.effectiveFrom,
-      effectiveTo: utilityRates.effectiveTo,
-      createdAt: utilityRates.createdAt,
-    })
+  if (propertyId) {
+    await assertPropertyAccess(userId, role, propertyId);
+  }
+
+  const rateCols = {
+    id: utilityRates.id,
+    propertyId: utilityRates.propertyId,
+    utilityType: utilityRates.utilityType,
+    unitPrice: utilityRates.unitPrice,
+    effectiveFrom: utilityRates.effectiveFrom,
+    effectiveTo: utilityRates.effectiveTo,
+    createdAt: utilityRates.createdAt,
+  };
+
+  if (role === "owner") {
+    const conditions = [eq(properties.ownerId, userId)];
+    if (propertyId) {
+      conditions.push(eq(utilityRates.propertyId, propertyId));
+    }
+    return db
+      .select(rateCols)
+      .from(utilityRates)
+      .innerJoin(properties, eq(properties.id, utilityRates.propertyId))
+      .where(and(...conditions))
+      .orderBy(desc(utilityRates.effectiveFrom));
+  }
+
+  const mgrQuery = db
+    .select(rateCols)
     .from(utilityRates)
-    .orderBy(desc(utilityRates.effectiveFrom));
+    .innerJoin(properties, eq(properties.id, utilityRates.propertyId))
+    .innerJoin(
+      propertyMembers,
+      and(
+        eq(propertyMembers.propertyId, properties.id),
+        eq(propertyMembers.userId, userId),
+        eq(propertyMembers.status, "active"),
+      ),
+    );
+
+  if (propertyId) {
+    return mgrQuery
+      .where(eq(utilityRates.propertyId, propertyId))
+      .orderBy(desc(utilityRates.effectiveFrom));
+  }
+
+  return mgrQuery.orderBy(desc(utilityRates.effectiveFrom));
 }
 
 export async function createUtilityRate(
@@ -258,6 +464,8 @@ export async function createUtilityRate(
       { field: "unitPrice", message: "Đơn giá không được âm." },
     ]);
   }
+
+  await assertPropertyAccess(userId, role, input.propertyId);
 
   const db = getDatabase();
   const [row] = await db

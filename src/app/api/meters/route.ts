@@ -1,16 +1,19 @@
 import { type NextRequest } from "next/server";
-import { getAuthContext } from "../../../lib/auth/with-auth";
+import { AppError } from "../../../errors/app-error";
+import { requireAuthContext } from "../../../lib/auth/with-auth";
 import {
   createMeterReading,
   listMeterReadings,
+  batchRecordMeterReadings,
   type UtilityType,
+  type BatchReadingItem,
 } from "../../../modules/meters/meter.service";
 import { errorResponse, successResponse } from "../../../utils/api-response";
 
 // GET /api/meters
 export async function GET(request: NextRequest): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { searchParams } = new URL(request.url);
     const propertyId = searchParams.get("propertyId") ?? undefined;
     const data = await listMeterReadings(ctx.userId, ctx.role, propertyId);
@@ -23,13 +26,31 @@ export async function GET(request: NextRequest): Promise<Response> {
 // POST /api/meters
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body !== "object") {
-      return errorResponse(
-        Object.assign(new Error("Request body must be JSON."), { code: "VALIDATION_ERROR" }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "Request body must be JSON."));
+    }
+
+    // Support batch reading entry (e.g. from bulk property table)
+    if (Array.isArray((body as Record<string, unknown>).items)) {
+      const { propertyId, billingPeriod, items } = body as {
+        propertyId: string;
+        billingPeriod: string;
+        items: BatchReadingItem[];
+      };
+      if (!propertyId || !billingPeriod) {
+        return errorResponse(
+          new AppError("VALIDATION_ERROR", "propertyId and billingPeriod are required for batch recording."),
+        );
+      }
+      const result = await batchRecordMeterReadings(ctx.userId, ctx.role, {
+        propertyId,
+        billingPeriod,
+        items,
+      });
+      return successResponse(result, { status: 201 });
     }
 
     const {
@@ -49,11 +70,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       (utilityType !== "electricity" && utilityType !== "water") ||
       typeof billingPeriod !== "string"
     ) {
-      return errorResponse(
-        Object.assign(new Error("Missing or invalid required fields."), {
-          code: "VALIDATION_ERROR",
-        }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "Missing or invalid required fields."));
     }
 
     const reading = await createMeterReading(ctx.userId, ctx.role, {

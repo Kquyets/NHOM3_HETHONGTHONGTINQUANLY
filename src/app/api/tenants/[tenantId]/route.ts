@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
-import { getAuthContext } from "../../../../lib/auth/with-auth";
+import { AppError } from "../../../../errors/app-error";
+import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import {
   deleteTenant,
   getTenant,
@@ -12,7 +13,7 @@ type Params = { params: Promise<{ tenantId: string }> };
 // GET /api/tenants/[tenantId]
 export async function GET(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { tenantId } = await params;
     const tenant = await getTenant(ctx.userId, ctx.role, tenantId);
     return successResponse({ tenant });
@@ -24,22 +25,38 @@ export async function GET(request: NextRequest, { params }: Params): Promise<Res
 // PATCH /api/tenants/[tenantId]
 export async function PATCH(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { tenantId } = await params;
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body !== "object") {
-      return errorResponse(
-        Object.assign(new Error("Request body must be JSON."), { code: "VALIDATION_ERROR" }),
-      );
+      return errorResponse(new AppError("VALIDATION_ERROR", "Request body must be JSON."));
     }
 
-    const { fullName, phone, birthDate } = body as Record<string, unknown>;
+    const {
+      fullName,
+      phone,
+      nationalId,
+      birthDate,
+      hometown,
+      vehicleNumber,
+      emergencyContactName,
+      emergencyContactPhone,
+      idCardFrontUrl,
+      idCardBackUrl,
+    } = body as Record<string, unknown>;
 
     const tenant = await updateTenant(ctx.userId, ctx.role, tenantId, {
       fullName: typeof fullName === "string" ? fullName : undefined,
       phone: phone === null ? null : typeof phone === "string" ? phone : undefined,
+      nationalId: nationalId === null ? null : typeof nationalId === "string" ? nationalId : undefined,
       birthDate: birthDate === null ? null : typeof birthDate === "string" ? birthDate : undefined,
+      hometown: hometown === null ? null : typeof hometown === "string" ? hometown : undefined,
+      vehicleNumber: vehicleNumber === null ? null : typeof vehicleNumber === "string" ? vehicleNumber : undefined,
+      emergencyContactName: emergencyContactName === null ? null : typeof emergencyContactName === "string" ? emergencyContactName : undefined,
+      emergencyContactPhone: emergencyContactPhone === null ? null : typeof emergencyContactPhone === "string" ? emergencyContactPhone : undefined,
+      idCardFrontUrl: idCardFrontUrl === null ? null : typeof idCardFrontUrl === "string" ? idCardFrontUrl : undefined,
+      idCardBackUrl: idCardBackUrl === null ? null : typeof idCardBackUrl === "string" ? idCardBackUrl : undefined,
     });
 
     return successResponse({ tenant });
@@ -51,7 +68,7 @@ export async function PATCH(request: NextRequest, { params }: Params): Promise<R
 // DELETE /api/tenants/[tenantId]
 export async function DELETE(request: NextRequest, { params }: Params): Promise<Response> {
   try {
-    const ctx = getAuthContext(request);
+    const ctx = await requireAuthContext(request);
     const { tenantId } = await params;
     await deleteTenant(ctx.userId, ctx.role, tenantId);
     return successResponse({ deleted: true });
