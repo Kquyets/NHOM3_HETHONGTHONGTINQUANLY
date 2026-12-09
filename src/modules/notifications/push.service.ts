@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { AppError } from "../../errors/app-error";
 import { getDatabase } from "../../lib/database/client";
 import { pushSubscriptions } from "../../lib/database/schema";

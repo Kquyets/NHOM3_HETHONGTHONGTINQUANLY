@@ -57,8 +57,8 @@ function wrapText(text: string, font: PDFFont, fontSize: number, maxWidth: numbe
 function loadUnicodeFontBytes(): Uint8Array | null {
   for (const fontPath of CANDIDATE_TTF_PATHS) {
     try {
-      if (existsSync(fontPath)) {
-        return new Uint8Array(readFileSync(fontPath));
+      if (existsSync(/*turbopackIgnore: true*/ fontPath)) {
+        return new Uint8Array(readFileSync(/*turbopackIgnore: true*/ fontPath));
       }
     } catch {
       // try next path
