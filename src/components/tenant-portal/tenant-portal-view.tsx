@@ -19,6 +19,7 @@ import { apiClient } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import { PrintableInvoiceModal } from "../invoices/printable-invoice-modal";
 import { PrintableContractModal } from "../contracts/printable-contract-modal";
+import { ElectronicSignatureModal } from "../contracts/electronic-signature-modal";
 import { PrintableCt01Modal } from "./printable-ct01-modal";
 import { PortalOverviewCards } from "./portal-overview-cards";
 import {
@@ -74,6 +75,7 @@ export function TenantPortalView() {
 
   const [printInvoice, setPrintInvoice] = useState<InvoiceDetail | null>(null);
   const [printContract, setPrintContract] = useState<ContractRow | null>(null);
+  const [signContract, setSignContract] = useState<ContractRow | null>(null);
   const [showCt01Modal, setShowCt01Modal] = useState(false);
 
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -454,6 +456,7 @@ export function TenantPortalView() {
           copiedKey={copiedKey}
           onCopy={(t, k) => void handleCopy(t, k)}
           onOpenContract={setPrintContract}
+          onOpenSignContract={setSignContract}
           onOpenCt01={() => setShowCt01Modal(true)}
           onOpenProfile={() => setShowProfileModal(true)}
         />
@@ -538,6 +541,16 @@ export function TenantPortalView() {
 
       <PrintableInvoiceModal invoice={printInvoice} onClose={() => setPrintInvoice(null)} />
       {printContract && <PrintableContractModal contract={printContract} onClose={() => setPrintContract(null)} />}
+      <AnimatePresence>
+        {signContract && (
+          <ElectronicSignatureModal
+            contract={signContract}
+            userRole={user?.role}
+            onClose={() => setSignContract(null)}
+            onSigned={() => void loadData(selectedRoomId)}
+          />
+        )}
+      </AnimatePresence>
       <PrintableCt01Modal isOpen={showCt01Modal} tenant={tenant} stay={stay} onClose={() => setShowCt01Modal(false)} />
 
       <ConfirmDialog

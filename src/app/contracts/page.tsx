@@ -12,9 +12,11 @@ import {
   DownloadSimple,
   FileText,
   MagnifyingGlass,
+  PenNib,
   Phone,
   Plus,
   Printer,
+  ShieldWarning,
   Trash,
   Users,
   WarningCircle,
@@ -28,6 +30,7 @@ import {
 import { LiquidateContractModal } from "../../components/contracts/liquidate-contract-modal";
 import { ManageOccupantsModal } from "../../components/contracts/manage-occupants-modal";
 import { PrintableContractModal } from "../../components/contracts/printable-contract-modal";
+import { ElectronicSignatureModal } from "../../components/contracts/electronic-signature-modal";
 import { AppHeader } from "../../components/layout/app-header";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { apiClient } from "../../lib/api-client";
@@ -68,6 +71,7 @@ export default function ContractsPage() {
   const [showServiceContractModal, setShowServiceContractModal] = useState(false);
   const [managingOccupantsContract, setManagingOccupantsContract] = useState<ContractRow | null>(null);
   const [liquidatingContract, setLiquidatingContract] = useState<ContractRow | null>(null);
+  const [signingContract, setSigningContract] = useState<ContractRow | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     message: string;
@@ -367,12 +371,26 @@ export default function ContractsPage() {
                           )}
                         </td>
                         <td>
-                          <span className={cfg.cls} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                            <cfg.Icon size={10} weight="fill" /> {cfg.label}
-                          </span>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
+                            <span className={cfg.cls} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                              <cfg.Icon size={10} weight="fill" /> {cfg.label}
+                            </span>
+                            {contract.hashMismatch ? (
+                              <span className="badge" style={{ fontSize: 10, background: "rgba(239,68,68,0.14)", color: "#dc2626", border: "1px solid rgba(239,68,68,0.3)", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                <ShieldWarning size={10} weight="fill" /> Sai lệch SHA-256
+                              </span>
+                            ) : contract.lastSignedAt ? (
+                              <span className="badge ready" style={{ fontSize: 10 }}>
+                                Đã ký ĐT v{contract.version ?? 1}
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td style={{ textAlign: "right" }}>
                           <div style={{ display: "flex", gap: 5, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                            <button type="button" className="btn-secondary" style={{ padding: "4px 8px", fontSize: "var(--text-xs)" }} onClick={() => setSigningContract(contract)} title="Ký điện tử OTP & Tải PDF xác thực">
+                              <PenNib size={13} /> Ký ĐT / PDF
+                            </button>
                             <button type="button" className="btn-ghost" style={{ padding: "4px 8px", fontSize: "var(--text-xs)" }} onClick={() => setPrintContract(contract)}>
                               <Printer size={13} /> In HĐ
                             </button>
@@ -430,6 +448,16 @@ export default function ContractsPage() {
       {liquidatingContract && (
         <LiquidateContractModal contract={liquidatingContract} onClose={() => setLiquidatingContract(null)} onLiquidated={loadInitialData} />
       )}
+      <AnimatePresence>
+        {signingContract && (
+          <ElectronicSignatureModal
+            contract={signingContract}
+            userRole={user?.role}
+            onClose={() => setSigningContract(null)}
+            onSigned={() => void loadInitialData()}
+          />
+        )}
+      </AnimatePresence>
       <ConfirmDialog
         open={Boolean(confirmState)}
         title={confirmState?.title ?? "Xác nhận"}

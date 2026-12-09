@@ -5,6 +5,7 @@ import {
   deleteContract,
   getContract,
   updateContractStatus,
+  updateContractTerms,
   liquidateContract,
   type ContractStatus,
 } from "../../../../modules/contracts/contract.service";
@@ -40,6 +41,31 @@ export async function PATCH(request: NextRequest, { params }: Params): Promise<R
         damageDeduction: Number(body.damageDeduction || 0),
         utilityDeduction: Number(body.utilityDeduction || 0),
         liquidationNotes: typeof body.liquidationNotes === "string" ? body.liquidationNotes : null,
+      });
+      return successResponse({ contract });
+    }
+
+    if (body.action === "update-terms") {
+      const payload = body as Record<string, unknown>;
+      const contract = await updateContractTerms(ctx.userId, ctx.role, contractId, {
+        endDate:
+          payload.endDate === null
+            ? null
+            : typeof payload.endDate === "string"
+              ? payload.endDate
+              : undefined,
+        monthlyRentSnapshot:
+          typeof payload.monthlyRentSnapshot === "number" ? payload.monthlyRentSnapshot : undefined,
+        depositSnapshot:
+          typeof payload.depositSnapshot === "number" ? payload.depositSnapshot : undefined,
+        paymentCycleMonths:
+          typeof payload.paymentCycleMonths === "number" ? payload.paymentCycleMonths : undefined,
+        handoverInventory:
+          payload.handoverInventory === null
+            ? null
+            : typeof payload.handoverInventory === "string"
+              ? payload.handoverInventory
+              : undefined,
       });
       return successResponse({ contract });
     }

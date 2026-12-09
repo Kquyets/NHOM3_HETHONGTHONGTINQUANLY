@@ -234,6 +234,9 @@ export const contracts = pgTable(
     depositRefundAmount: integer("deposit_refund_amount"),
     liquidationNotes: text("liquidation_notes"),
     liquidatedAt: timestamp("liquidated_at", { withTimezone: true }),
+    version: integer("version").default(1).notNull(),
+    contentHash: text("content_hash"),
+    lastSignedAt: timestamp("last_signed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -464,6 +467,63 @@ export const notifications = pgTable(
   (table) => [
     index("notifications_user_id_idx").on(table.userId),
     index("notifications_user_is_read_idx").on(table.userId, table.isRead),
+  ],
+);
+
+export const contractSignatures = pgTable(
+  "contract_signatures",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    contractVersion: integer("contract_version").default(1).notNull(),
+    signerRole: text("signer_role").notNull(),
+    signerUserId: uuid("signer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    signerName: text("signer_name").notNull(),
+    signerContact: text("signer_contact").notNull(),
+    otpChannel: text("otp_channel").default("email").notNull(),
+    signatureDataUrl: text("signature_data_url").notNull(),
+    contractHash: text("contract_hash").notNull(),
+    otpVerified: boolean("otp_verified").default(true).notNull(),
+    ipAddress: text("ip_address").notNull(),
+    userAgent: text("user_agent"),
+    signedAt: timestamp("signed_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("contract_signatures_contract_role_version_unique").on(
+      table.contractId,
+      table.signerRole,
+      table.contractVersion,
+    ),
+    index("contract_signatures_contract_id_idx").on(table.contractId),
+  ],
+);
+
+export const contractSigningOtps = pgTable(
+  "contract_signing_otps",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    signerRole: text("signer_role").notNull(),
+    channel: text("channel").notNull(),
+    destination: text("destination").notNull(),
+    otpHash: text("otp_hash").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    ipAddress: text("ip_address").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("contract_signing_otps_lookup_idx").on(table.contractId, table.userId, table.signerRole),
   ],
 );
 

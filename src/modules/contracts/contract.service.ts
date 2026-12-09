@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDatabase } from "../../lib/database/client";
 import {
   contracts,
+  contractSignatures,
   contractTenants,
   properties,
   propertyMembers,
@@ -11,6 +12,7 @@ import {
 } from "../../lib/database/schema";
 import { AppError } from "../../errors/app-error";
 import { createNotification } from "../notifications/notification.service";
+import { verifyContractIntegrity } from "./contract-hash";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -44,11 +46,23 @@ export type ContractRow = {
   depositRefundAmount?: number | null;
   liquidationNotes?: string | null;
   liquidatedAt?: Date | null;
+  version?: number;
+  contentHash?: string | null;
+  lastSignedAt?: Date | null;
+  hashMismatch?: boolean;
   tenants: ContractTenantInfo[];
   landlordName?: string | null;
   landlordPhone?: string | null;
   createdAt: Date;
   updatedAt: Date;
+};
+
+export type UpdateContractTermsInput = {
+  endDate?: string | null;
+  monthlyRentSnapshot?: number;
+  depositSnapshot?: number;
+  paymentCycleMonths?: number;
+  handoverInventory?: string | null;
 };
 
 export type CreateContractInput = {
@@ -134,6 +148,9 @@ const SELECT_COLUMNS = {
   depositRefundAmount: contracts.depositRefundAmount,
   liquidationNotes: contracts.liquidationNotes,
   liquidatedAt: contracts.liquidatedAt,
+  version: contracts.version,
+  contentHash: contracts.contentHash,
+  lastSignedAt: contracts.lastSignedAt,
   landlordName: users.fullName,
   landlordPhone: users.phone,
   createdAt: contracts.createdAt,
@@ -158,6 +175,9 @@ type ContractDbRow = {
   depositRefundAmount: number | null;
   liquidationNotes: string | null;
   liquidatedAt: Date | null;
+  version?: number;
+  contentHash?: string | null;
+  lastSignedAt?: Date | null;
   landlordName: string | null;
   landlordPhone: string | null;
   createdAt: Date;
@@ -241,10 +261,43 @@ export async function listContracts(userId: string, role: string): Promise<Contr
     // Non-blocking in case of mock environments
   }
 
-  return contractRows.map((r) => ({
-    ...r,
-    tenants: tenantMap.get(r.id) || [],
-  }));
+  const signatureMap = new Map<string, Array<{ contractHash: string; contractVersion: number }>>();
+  try {
+    const sigRows = await db
+      .select({
+        contractId: contractSignatures.contractId,
+        contractHash: contractSignatures.contractHash,
+        contractVersion: contractSignatures.contractVersion,
+      })
+      .from(contractSignatures)
+      .where(inArray(contractSignatures.contractId, contractIds));
+    if (Array.isArray(sigRows)) {
+      for (const s of sigRows) {
+        const list = signatureMap.get(s.contractId) || [];
+        list.push({ contractHash: s.contractHash, contractVersion: s.contractVersion });
+        signatureMap.set(s.contractId, list);
+      }
+    }
+  } catch {
+    // Non-blocking in mock environments
+  }
+
+  return contractRows.map((r) => {
+    const assignedTenants = tenantMap.get(r.id) || [];
+    const sigs = signatureMap.get(r.id) || [];
+    const integrity = verifyContractIntegrity(
+      {
+        ...r,
+        tenantIds: assignedTenants.map((t) => t.id),
+      },
+      sigs,
+    );
+    return {
+      ...r,
+      tenants: assignedTenants,
+      hashMismatch: integrity.hashMismatch,
+    };
+  });
 }
 
 /**
@@ -293,7 +346,7 @@ export async function getContract(
 
   let linkedTenants: ContractTenantInfo[] = [];
   try {
-    linkedTenants = await db
+    const rows = await db
       .select({
         id: tenants.id,
         fullName: tenants.fullName,
@@ -304,13 +357,37 @@ export async function getContract(
       .from(contractTenants)
       .innerJoin(tenants, eq(tenants.id, contractTenants.tenantId))
       .where(eq(contractTenants.contractId, contractId));
+    linkedTenants = Array.isArray(rows) ? rows : [];
   } catch {
     linkedTenants = [];
   }
 
+  let sigRows: Array<{ contractHash: string; contractVersion: number }> = [];
+  try {
+    const rows = await db
+      .select({
+        contractHash: contractSignatures.contractHash,
+        contractVersion: contractSignatures.contractVersion,
+      })
+      .from(contractSignatures)
+      .where(eq(contractSignatures.contractId, contractId));
+    sigRows = Array.isArray(rows) ? rows : [];
+  } catch {
+    sigRows = [];
+  }
+
+  const integrity = verifyContractIntegrity(
+    {
+      ...row,
+      tenantIds: linkedTenants.map((t) => t.id),
+    },
+    sigRows,
+  );
+
   return {
     ...row,
     tenants: linkedTenants,
+    hashMismatch: integrity.hashMismatch,
   };
 }
 
@@ -473,6 +550,57 @@ export async function removeTenantFromContract(
         eq(contractTenants.tenantId, tenantId),
       ),
     );
+
+  return getContract(userId, role, contractId);
+}
+
+/**
+ * Update editable contract terms. Intentionally preserves any sealed `contentHash`
+ * so post-signing edits are immediately flagged as SHA-256 hash mismatches.
+ */
+export async function updateContractTerms(
+  userId: string,
+  role: string,
+  contractId: string,
+  input: UpdateContractTermsInput,
+): Promise<ContractRow> {
+  assertStaff(role);
+  const existing = await getContract(userId, role, contractId);
+
+  if (existing.status === "ended" || existing.status === "cancelled") {
+    throw new AppError("BUSINESS_RULE_ERROR", "Không thể sửa hợp đồng đã kết thúc hoặc đã hủy.", []);
+  }
+
+  const nextRent =
+    input.monthlyRentSnapshot !== undefined ? input.monthlyRentSnapshot : existing.monthlyRentSnapshot;
+  const nextDeposit =
+    input.depositSnapshot !== undefined ? input.depositSnapshot : existing.depositSnapshot;
+
+  if (!Number.isInteger(nextRent) || nextRent < 0) {
+    throw new AppError("VALIDATION_ERROR", "Tiền thuê phải là số nguyên không âm.", []);
+  }
+  if (!Number.isInteger(nextDeposit) || nextDeposit < 0) {
+    throw new AppError("VALIDATION_ERROR", "Tiền đặt cọc phải là số nguyên không âm.", []);
+  }
+
+  const db = getDatabase();
+  await db
+    .update(contracts)
+    .set({
+      endDate: input.endDate !== undefined ? input.endDate : existing.endDate,
+      monthlyRentSnapshot: nextRent,
+      depositSnapshot: nextDeposit,
+      paymentCycleMonths:
+        input.paymentCycleMonths !== undefined
+          ? Math.max(1, input.paymentCycleMonths)
+          : (existing.paymentCycleMonths ?? 1),
+      handoverInventory:
+        input.handoverInventory !== undefined
+          ? input.handoverInventory
+          : (existing.handoverInventory ?? null),
+      updatedAt: new Date(),
+    })
+    .where(eq(contracts.id, contractId));
 
   return getContract(userId, role, contractId);
 }

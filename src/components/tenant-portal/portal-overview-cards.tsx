@@ -7,6 +7,7 @@ import {
   Copy,
   FileText,
   IdentificationCard,
+  PenNib,
   PencilSimple,
 } from "@phosphor-icons/react";
 import { formatPhoneNumber, money } from "../../utils/format";
@@ -28,6 +29,7 @@ interface PortalOverviewCardsProps {
   copiedKey: string | null;
   onCopy: (text: string, key: string) => void;
   onOpenContract: (contract: ContractRow) => void;
+  onOpenSignContract: (contract: ContractRow) => void;
   onOpenCt01: () => void;
   onOpenProfile: () => void;
 }
@@ -39,6 +41,7 @@ export function PortalOverviewCards({
   copiedKey,
   onCopy,
   onOpenContract,
+  onOpenSignContract,
   onOpenCt01,
   onOpenProfile,
 }: PortalOverviewCardsProps) {
@@ -68,15 +71,26 @@ export function PortalOverviewCards({
           </div>
 
           {contract && (
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{ padding: "4px 8px", fontSize: 11, display: "flex", alignItems: "center", gap: 4 }}
-              onClick={() => onOpenContract(contract)}
-              title="Xem hợp đồng chi tiết"
-            >
-              <FileText size={13} /> Hợp đồng
-            </button>
+            <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: "4px 8px", fontSize: 11, display: "flex", alignItems: "center", gap: 4 }}
+                onClick={() => onOpenSignContract(contract)}
+                title="Ký hợp đồng điện tử & Tải PDF"
+              >
+                <PenNib size={13} /> Ký ĐT
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ padding: "4px 8px", fontSize: 11, display: "flex", alignItems: "center", gap: 4 }}
+                onClick={() => onOpenContract(contract)}
+                title="Xem hợp đồng chi tiết"
+              >
+                <FileText size={13} /> Hợp đồng
+              </button>
+            </div>
           )}
         </div>
 
