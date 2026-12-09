@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { motion } from "motion/react";
 import {
   X,
@@ -41,8 +42,13 @@ export function RoomDetailModal({
     "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80",
   ];
 
+  const shareUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/explore/${listing.id}`
+      : `/explore/${listing.id}`;
+
   const handleCopyLink = () => {
-    navigator.clipboard?.writeText(window.location.href);
+    navigator.clipboard?.writeText(shareUrl);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
@@ -122,7 +128,24 @@ export function RoomDetailModal({
             </span>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Link
+              href={`/explore/${listing.id}`}
+              className="btn-secondary"
+              style={{ padding: "5px 10px", fontSize: 12, textDecoration: "none" }}
+            >
+              Chi tiết &amp; Đặt lịch
+            </Link>
+            <a
+              href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-ghost"
+              style={{ padding: "6px 10px", fontSize: 12, textDecoration: "none" }}
+              title="Chia sẻ lên Facebook"
+            >
+              Facebook
+            </a>
             <button
               type="button"
               className="btn-ghost"
@@ -131,7 +154,7 @@ export function RoomDetailModal({
               title="Sao chép liên kết tin đăng"
             >
               <ShareNetwork size={15} />
-              <span>{copiedLink ? "Đã chép!" : "Chia sẻ"}</span>
+              <span>{copiedLink ? "Đã chép!" : "Sao chép"}</span>
             </button>
             <button
               type="button"
