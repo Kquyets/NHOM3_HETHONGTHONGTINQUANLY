@@ -41,21 +41,25 @@ describe("StaffPage Component and Add Staff Modal", () => {
   });
 
   it("ensures modals in StaffPage do not use AI-looking emoji (✨, 💡) in tab labels or hint boxes", () => {
-    const filePath = path.resolve(__dirname, "./page.tsx");
-    const sourceCode = fs.readFileSync(filePath, "utf-8");
+    const pageSource = fs.readFileSync(path.resolve(__dirname, "./page.tsx"), "utf-8");
+    const modalSource = fs.readFileSync(
+      path.resolve(__dirname, "../../components/staff/staff-add-modal.tsx"),
+      "utf-8",
+    );
+    const combined = `${pageSource}\n${modalSource}`;
 
     // Must not use AI-looking sparkle emoji in tab label
-    expect(sourceCode).not.toContain("✨");
+    expect(combined).not.toContain("✨");
     // Must not use lightbulb emoji in hint text
-    expect(sourceCode).not.toContain("💡");
+    expect(combined).not.toContain("💡");
     // Must not have unused Sparkle import from phosphor icons
-    expect(sourceCode).not.toContain("Sparkle,");
+    expect(combined).not.toContain("Sparkle,");
 
     // Must not use house emoji
-    expect(sourceCode).not.toContain("🏠");
+    expect(combined).not.toContain("🏠");
 
     // Must use proper icon components instead
-    expect(sourceCode).toContain("UserCirclePlus");
-    expect(sourceCode).toContain("ShieldCheck");
+    expect(modalSource).toContain("UserCirclePlus");
+    expect(modalSource).toContain("ShieldCheck");
   });
 });
