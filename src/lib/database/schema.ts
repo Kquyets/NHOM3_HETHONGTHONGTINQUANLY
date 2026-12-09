@@ -212,6 +212,8 @@ export const rooms = pgTable(
     check("rooms_area_positive", sql`${table.areaM2} IS NULL OR ${table.areaM2} > 0`),
     index("rooms_property_id_idx").on(table.propertyId),
     index("rooms_public_listing_idx").on(table.isPublicListed, table.city, table.district),
+    index("rooms_public_rent_idx").on(table.isPublicListed, table.monthlyRent),
+    index("rooms_public_created_idx").on(table.isPublicListed, table.createdAt),
   ],
 );
 
@@ -544,6 +546,31 @@ export const pushSubscriptions = pgTable(
   (table) => [
     unique("push_subscriptions_endpoint_unique").on(table.endpoint),
     index("push_subscriptions_user_id_idx").on(table.userId),
+  ],
+);
+
+export const viewingAppointments = pgTable(
+  "viewing_appointments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    applicantName: text("applicant_name").notNull(),
+    applicantPhone: text("applicant_phone").notNull(),
+    applicantEmail: text("applicant_email"),
+    preferredDate: timestamp("preferred_date", { withTimezone: true }).notNull(),
+    notes: text("notes"),
+    status: text("status").default("pending").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("viewing_appointments_room_id_idx").on(table.roomId),
+    index("viewing_appointments_property_id_idx").on(table.propertyId),
   ],
 );
 
