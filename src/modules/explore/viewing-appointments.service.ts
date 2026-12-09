@@ -48,19 +48,34 @@ export async function createViewingAppointment(input: {
     throw new AppError("VALIDATION_ERROR", "Thời gian hẹn xem phòng không hợp lệ.", []);
   }
 
-  const db = getDatabase();
-  const [roomInfo] = await db
-    .select({
-      roomId: rooms.id,
-      roomNumber: rooms.roomNumber,
-      propertyId: rooms.propertyId,
-      propertyName: properties.name,
-      ownerId: properties.ownerId,
-    })
-    .from(rooms)
-    .innerJoin(properties, eq(properties.id, rooms.propertyId))
-    .where(and(eq(rooms.id, input.roomId), eq(rooms.isPublicListed, true)))
-    .limit(1);
+  let roomInfo:
+    | {
+        roomId: string;
+        roomNumber: string;
+        propertyId: string;
+        propertyName: string;
+        ownerId: string;
+      }
+    | undefined;
+
+  try {
+    const db = getDatabase();
+    const rows = await db
+      .select({
+        roomId: rooms.id,
+        roomNumber: rooms.roomNumber,
+        propertyId: rooms.propertyId,
+        propertyName: properties.name,
+        ownerId: properties.ownerId,
+      })
+      .from(rooms)
+      .innerJoin(properties, eq(properties.id, rooms.propertyId))
+      .where(and(eq(rooms.id, input.roomId), eq(rooms.isPublicListed, true)))
+      .limit(1);
+    roomInfo = rows[0];
+  } catch {
+    roomInfo = undefined;
+  }
 
   if (!roomInfo) {
     const demoRoom = DEMO_EXPLORE_LISTINGS.find((r) => r.id === input.roomId);
@@ -83,6 +98,7 @@ export async function createViewingAppointment(input: {
     };
   }
 
+  const db = getDatabase();
   const [created] = await db
     .insert(viewingAppointments)
     .values({

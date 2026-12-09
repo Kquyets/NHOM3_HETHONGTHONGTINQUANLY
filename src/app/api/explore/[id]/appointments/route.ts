@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
-import { AppError } from "../../../../errors/app-error";
-import { createViewingAppointment } from "../../../../modules/explore/viewing-appointments.service";
-import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { AppError } from "../../../../../errors/app-error";
+import { createViewingAppointment } from "../../../../../modules/explore/viewing-appointments.service";
+import { errorResponse, successResponse } from "../../../../../utils/api-response";
 
 type Params = { params: Promise<{ id: string }> };
 
