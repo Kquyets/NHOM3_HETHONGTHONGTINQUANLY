@@ -572,8 +572,8 @@ export default function StaffPage() {
           open={Boolean(revokingTarget)}
           title="Thu hồi quyền quản lý"
           message={`Bạn có chắc chắn muốn thu hồi quyền quản lý nhà trọ "${revokingTarget?.propName ?? ""}" của nhân viên này?`}
-          confirmText="Thu hồi quyền"
-          danger
+          confirmLabel="Thu hồi quyền"
+          variant="danger"
           onConfirm={() => void confirmRemoveAssignment()}
           onCancel={() => setRevokingTarget(null)}
         />
