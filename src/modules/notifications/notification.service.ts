@@ -1,6 +1,7 @@
 import { and, desc, eq, count } from "drizzle-orm";
 import { getDatabase } from "../../lib/database/client";
 import { notifications } from "../../lib/database/schema";
+import { sendWebPushToUser } from "./push.service";
 
 export type NotificationType = "invoice" | "maintenance" | "payment" | "system";
 
@@ -91,5 +92,20 @@ export async function createNotification(
     })
     .returning();
 
-  return created as NotificationRow;
+  const row = created as NotificationRow;
+
+  if (row.type === "invoice" || row.type === "maintenance" || row.type === "payment") {
+    try {
+      await sendWebPushToUser(row.userId, {
+        title: row.title,
+        body: row.message,
+        url: row.link || "/",
+        type: row.type,
+      });
+    } catch {
+      // Web Push delivery must never block notification creation
+    }
+  }
+
+  return row;
 }

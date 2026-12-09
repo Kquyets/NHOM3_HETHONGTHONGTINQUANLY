@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Bell,
+  BellRinging,
   Check,
   Receipt,
   Wrench,
@@ -13,6 +14,12 @@ import {
   Clock,
 } from "@phosphor-icons/react";
 import { apiClient } from "../../lib/api-client";
+import {
+  getActivePushSubscription,
+  isWebPushSupported,
+  subscribeBrowserWebPush,
+  unsubscribeBrowserWebPush,
+} from "../../lib/pwa-client";
 import type { NotificationRow, NotificationType } from "../../modules/notifications/notification.service";
 
 const ICON_MAP: Record<NotificationType, React.ElementType> = {
@@ -40,7 +47,52 @@ export function NotificationBell() {
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const supported = isWebPushSupported();
+    setPushSupported(supported);
+    if (supported) {
+      void getActivePushSubscription().then((sub) => setPushEnabled(Boolean(sub))).catch(() => undefined);
+    }
+  }, []);
+
+  const handleToggleWebPush = async () => {
+    try {
+      setPushBusy(true);
+      setPushFeedback(null);
+      if (pushEnabled) {
+        await unsubscribeBrowserWebPush();
+        setPushEnabled(false);
+        setPushFeedback("Đã tắt Web Push trên thiết bị này.");
+      } else {
+        await subscribeBrowserWebPush();
+        setPushEnabled(true);
+        setPushFeedback("Đã bật Web Push cho hóa đơn & sửa chữa!");
+      }
+    } catch (err) {
+      setPushFeedback(err instanceof Error ? err.message : "Không thể cấu hình Push.");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    try {
+      setPushBusy(true);
+      await apiClient("/api/push/test", { method: "POST" });
+      setPushFeedback("Đã gửi thông báo đẩy thử nghiệm!");
+      await fetchNotifications();
+    } catch (err) {
+      setPushFeedback(err instanceof Error ? err.message : "Gửi thử thất bại.");
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const fetchNotifications = async () => {
     try {
@@ -195,6 +247,43 @@ export function NotificationBell() {
                 </button>
               )}
             </div>
+
+            {pushSupported && (
+              <div
+                style={{
+                  padding: "8px 14px",
+                  borderBottom: "1px solid var(--color-border)",
+                  background: "rgba(37,99,235,0.04)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+                    <BellRinging size={13} style={{ color: pushEnabled ? "#10b981" : "var(--color-primary)" }} />
+                    {pushEnabled ? "Web Push đang bật" : "Nhận thông báo đẩy PWA"}
+                  </span>
+                  <div style={{ display: "flex", gap: 4 }}>
+                    {pushEnabled && (
+                      <button type="button" className="btn-ghost" style={{ fontSize: 10.5, padding: "2px 6px" }} disabled={pushBusy} onClick={() => void handleSendTestPush()}>
+                        Gửi thử
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={pushEnabled ? "btn-ghost" : "btn-primary"}
+                      style={{ fontSize: 10.5, padding: "2px 8px" }}
+                      disabled={pushBusy}
+                      onClick={() => void handleToggleWebPush()}
+                    >
+                      {pushBusy ? "..." : pushEnabled ? "Tắt" : "Bật ngay"}
+                    </button>
+                  </div>
+                </div>
+                {pushFeedback && <div style={{ fontSize: 10.5, color: "var(--color-fg-2)" }}>{pushFeedback}</div>}
+              </div>
+            )}
 
             {/* Notification List */}
             <div style={{ maxHeight: 360, overflowY: "auto" }}>
