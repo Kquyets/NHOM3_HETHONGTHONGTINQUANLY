@@ -31,10 +31,12 @@ import { LiquidateContractModal } from "../../components/contracts/liquidate-con
 import { ManageOccupantsModal } from "../../components/contracts/manage-occupants-modal";
 import { PrintableContractModal } from "../../components/contracts/printable-contract-modal";
 import { ElectronicSignatureModal } from "../../components/contracts/electronic-signature-modal";
+import { ApplicationsPanel } from "../../components/contracts/applications-panel";
 import { AppHeader } from "../../components/layout/app-header";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { apiClient } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
+import type { RentalApplicationDto } from "../../modules/applications/application.service";
 import type { ContractRow, ContractStatus } from "../../modules/contracts/contract.service";
 import type { PropertyRow } from "../../modules/properties/property.service";
 import type { TenantRow } from "../../modules/tenants/tenant.service";
@@ -58,6 +60,8 @@ export default function ContractsPage() {
   const router = useRouter();
 
   const [contracts, setContracts] = useState<ContractRow[]>([]);
+  const [applications, setApplications] = useState<RentalApplicationDto[]>([]);
+  const [activeTab, setActiveTab] = useState<"contracts" | "applications">("contracts");
   const [properties, setProperties] = useState<PropertyRow[]>([]);
   const [allTenants, setAllTenants] = useState<TenantRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -85,14 +89,16 @@ export default function ContractsPage() {
     try {
       setLoading(true);
       setError(null);
-      const [contractsRes, propsRes, tenantsRes] = await Promise.all([
+      const [contractsRes, propsRes, tenantsRes, appsRes] = await Promise.all([
         apiClient<{ contracts: ContractRow[] }>("/api/contracts"),
         apiClient<{ properties: PropertyRow[] }>("/api/properties"),
         apiClient<{ tenants: TenantRow[] }>("/api/tenants"),
+        apiClient<{ applications: RentalApplicationDto[] }>("/api/applications").catch(() => ({ applications: [] })),
       ]);
       setContracts(contractsRes.contracts);
       setProperties(propsRes.properties);
       setAllTenants(tenantsRes.tenants);
+      setApplications(appsRes.applications || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải danh sách hợp đồng.");
     } finally {
@@ -263,6 +269,27 @@ export default function ContractsPage() {
           )}
         </AnimatePresence>
 
+        <div style={{ display: "flex", gap: 8, marginBottom: "var(--space-2)", flexWrap: "wrap" }}>
+          <button type="button" className={activeTab === "contracts" ? "btn-primary" : "btn-ghost"} style={{ padding: "6px 14px", fontSize: "var(--text-sm)" }} onClick={() => setActiveTab("contracts")}>
+            Hợp đồng thuê ({contracts.length})
+          </button>
+          <button type="button" className={activeTab === "applications" ? "btn-primary" : "btn-ghost"} style={{ padding: "6px 14px", fontSize: "var(--text-sm)" }} onClick={() => setActiveTab("applications")}>
+            Đơn đăng ký trực tuyến ({applications.filter((a) => a.status === "pending" || a.status === "approved").length})
+          </button>
+        </div>
+
+        {activeTab === "applications" ? (
+          <ApplicationsPanel
+            applications={applications}
+            loading={loading}
+            onRefresh={loadInitialData}
+            onConvertedToContract={async () => {
+              await loadInitialData();
+              setActiveTab("contracts");
+            }}
+          />
+        ) : (
+          <>
         {contracts.length > 0 && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: "var(--space-2)" }}>
             {(["all", "draft", "active", "ended", "cancelled"] as const).map((s) => {
@@ -433,6 +460,8 @@ export default function ContractsPage() {
               )}
             </div>
           </div>
+        )}
+          </>
         )}
       </main>
 

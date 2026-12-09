@@ -4,10 +4,14 @@ import { getJwtSecret } from "../../config/env";
 const ENCRYPTION_PREFIX = "enc:v1:";
 
 function deriveAesKey(): Buffer {
-  const secret =
-    process.env.PII_ENCRYPTION_KEY?.trim() ||
-    getJwtSecret() ||
-    "hmanagers-dev-pii-encryption-key";
+  let secret = process.env.PII_ENCRYPTION_KEY?.trim() || process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    try {
+      secret = getJwtSecret();
+    } catch {
+      secret = "hmanagers-dev-pii-encryption-key";
+    }
+  }
   return createHash("sha256").update(secret).digest();
 }
 

@@ -95,7 +95,14 @@ export interface ContractAccessContext {
 }
 
 function hashOtpCode(otpCode: string, contractId: string, userId: string): string {
-  const secret = getJwtSecret() || "hmanagers-otp-fallback-secret";
+  let secret = process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    try {
+      secret = getJwtSecret();
+    } catch {
+      secret = "hmanagers-otp-fallback-secret";
+    }
+  }
   return createHash("sha256")
     .update(`${secret}:${contractId}:${userId}:${otpCode}`)
     .digest("hex");

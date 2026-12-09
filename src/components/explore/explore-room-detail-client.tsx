@@ -17,6 +17,7 @@ import {
 import { apiClient } from "../../lib/api-client";
 import { POPULAR_AMENITIES, type ExploreListingItem } from "../../modules/explore/explore.types";
 import { formatPhoneNumber, money } from "../../utils/format";
+import { RentalApplicationForm } from "../applications/rental-application-form";
 
 export function ExploreRoomDetailClient({ listing }: { listing: ExploreListingItem }) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -268,6 +269,12 @@ export function ExploreRoomDetailClient({ listing }: { listing: ExploreListingIt
               </a>
             </div>
           </div>
+
+          <RentalApplicationForm
+            roomId={listing.id}
+            propertyName={listing.propertyName}
+            roomNumber={listing.roomNumber}
+          />
         </div>
       </div>
     </main>
