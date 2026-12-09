@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle, DownloadSimple, Plus, X } from "@phosphor-icons/react";
+import { Camera, CheckCircle, DownloadSimple, Plus, X } from "@phosphor-icons/react";
 import { AppHeader } from "../../components/layout/app-header";
 import { MeterMatrixTab, type MatrixEntry } from "../../components/meters/meter-matrix-tab";
 import { MeterRatesTab } from "../../components/meters/meter-rates-tab";
 import { MeterReadingsTab } from "../../components/meters/meter-readings-tab";
+import { MeterPhotoOcrModal } from "../../components/meters/meter-photo-ocr-modal";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { apiClient } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
@@ -57,6 +58,7 @@ export default function MetersPage() {
 
   const [confirmDeleteReading, setConfirmDeleteReading] = useState<MeterReadingRow | null>(null);
   const [deletingReading, setDeletingReading] = useState(false);
+  const [showPhotoOcrModal, setShowPhotoOcrModal] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -285,7 +287,10 @@ export default function MetersPage() {
             <h1 className="page-title">Điện, Nước &amp; Dịch vụ</h1>
             <p className="page-desc">Nhập chỉ số hàng loạt cả tòa nhà, tính tiền điện nước, wifi, giữ xe theo tháng.</p>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button type="button" className="btn-secondary" onClick={() => setShowPhotoOcrModal(true)} disabled={properties.length === 0}>
+              <Camera size={14} /> Chụp ảnh công tơ (AI)
+            </button>
             {activeTab === "matrix" && (
               <>
                 <button type="button" className="btn-secondary" onClick={exportMatrixCSV} disabled={propertyRooms.length === 0}>
@@ -444,6 +449,21 @@ export default function MetersPage() {
         onConfirm={() => void executeDeleteReading()}
         onCancel={() => setConfirmDeleteReading(null)}
       />
+      <AnimatePresence>
+        {showPhotoOcrModal && (
+          <MeterPhotoOcrModal
+            mode="staff"
+            properties={properties}
+            defaultPropertyId={selectedPropertyId}
+            onClose={() => setShowPhotoOcrModal(false)}
+            onSaved={(msg) => {
+              setShowPhotoOcrModal(false);
+              setMatrixSuccess(msg);
+              void loadData();
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

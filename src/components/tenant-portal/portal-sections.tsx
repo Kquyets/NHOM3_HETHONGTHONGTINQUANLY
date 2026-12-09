@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Camera,
   CheckCircle,
   Clock,
   Drop,
@@ -241,10 +242,18 @@ export function PortalInvoicesSection({
   );
 }
 
-export function PortalMetersSection({ meters }: { meters: TenantPortalData["meters"] }) {
+export function PortalMetersSection({
+  meters,
+  hasStay,
+  onOpenPhotoOcr,
+}: {
+  meters: TenantPortalData["meters"];
+  hasStay?: boolean;
+  onOpenPhotoOcr?: () => void;
+}) {
   return (
     <div id="utilities" style={{ marginBottom: "var(--space-3)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
         <div>
           <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
             <Lightning size={20} style={{ color: "#eab308" }} /> Lịch sử Chỉ số Điện &amp; Nước
@@ -253,6 +262,16 @@ export function PortalMetersSection({ meters }: { meters: TenantPortalData["mete
             Theo dõi số điện (kWh) và số nước (m³) theo từng kỳ chốt số kèm đơn giá và tiền ước tính.
           </p>
         </div>
+        {hasStay && onOpenPhotoOcr && (
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ fontSize: "var(--text-xs)", display: "flex", alignItems: "center", gap: 5 }}
+            onClick={onOpenPhotoOcr}
+          >
+            <Camera size={14} /> Chụp ảnh gửi chỉ số
+          </button>
+        )}
       </div>
 
       {meters.length === 0 ? (

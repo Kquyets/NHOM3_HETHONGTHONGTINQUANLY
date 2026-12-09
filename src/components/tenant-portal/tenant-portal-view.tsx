@@ -20,6 +20,7 @@ import { useAuth } from "../../lib/auth-context";
 import { PrintableInvoiceModal } from "../invoices/printable-invoice-modal";
 import { PrintableContractModal } from "../contracts/printable-contract-modal";
 import { ElectronicSignatureModal } from "../contracts/electronic-signature-modal";
+import { MeterPhotoOcrModal } from "../meters/meter-photo-ocr-modal";
 import { PrintableCt01Modal } from "./printable-ct01-modal";
 import { PortalOverviewCards } from "./portal-overview-cards";
 import {
@@ -76,6 +77,7 @@ export function TenantPortalView() {
   const [printInvoice, setPrintInvoice] = useState<InvoiceDetail | null>(null);
   const [printContract, setPrintContract] = useState<ContractRow | null>(null);
   const [signContract, setSignContract] = useState<ContractRow | null>(null);
+  const [showMeterOcrModal, setShowMeterOcrModal] = useState(false);
   const [showCt01Modal, setShowCt01Modal] = useState(false);
 
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -478,7 +480,11 @@ export function TenantPortalView() {
         onOpenPrint={setPrintInvoice}
       />
 
-      <PortalMetersSection meters={meters} />
+      <PortalMetersSection
+        meters={meters}
+        hasStay={Boolean(stay)}
+        onOpenPhotoOcr={() => setShowMeterOcrModal(true)}
+      />
 
       <PortalMaintenanceSection
         hasStay={Boolean(stay)}
@@ -548,6 +554,19 @@ export function TenantPortalView() {
             userRole={user?.role}
             onClose={() => setSignContract(null)}
             onSigned={() => void loadData(selectedRoomId)}
+          />
+        )}
+        {showMeterOcrModal && stay && (
+          <MeterPhotoOcrModal
+            mode="tenant"
+            defaultRoomId={stay.roomId}
+            defaultRoomNumber={stay.roomNumber}
+            onClose={() => setShowMeterOcrModal(false)}
+            onSaved={(msg) => {
+              setShowMeterOcrModal(false);
+              setPaymentSuccessToast(msg);
+              setTimeout(() => setPaymentSuccessToast(null), 6000);
+            }}
           />
         )}
       </AnimatePresence>
