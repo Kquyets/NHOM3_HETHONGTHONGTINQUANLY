@@ -83,36 +83,42 @@ describe("CCCD QR parser, PII encryption, and online rental applications (STT 12
     );
 
     let insertedNationalIdEncrypted = "";
-    mockDb.insert.mockReturnValue({
-      values: vi.fn((vals: { nationalIdEncrypted: string }) => {
-        insertedNationalIdEncrypted = vals.nationalIdEncrypted;
-        return {
-          returning: vi.fn().mockResolvedValue([
-            {
-              id: APP_UUID,
-              roomId: ROOM_UUID,
-              propertyId: PROP_UUID,
-              userId: null,
-              fullName: "NGUYEN VAN MINH",
-              phone: "0912345678",
-              email: "minh@example.com",
-              nationalIdEncrypted: vals.nationalIdEncrypted,
-              birthDate: "1998-08-15",
-              permanentAddress: "Cầu Giấy, Hà Nội",
-              desiredMoveInDate: "2026-12-15",
-              desiredEndDate: null,
-              occupantsCount: 1,
-              notes: null,
-              qrScanned: true,
-              status: "pending",
-              rejectionReason: null,
-              convertedContractId: null,
-              createdAt: new Date("2026-12-09T10:00:00Z"),
-            },
-          ]),
-        };
-      }),
-    });
+    mockDb.insert
+      .mockImplementationOnce(() => ({
+        values: vi.fn((vals: { nationalIdEncrypted: string }) => {
+          insertedNationalIdEncrypted = vals.nationalIdEncrypted;
+          return {
+            returning: vi.fn().mockResolvedValue([
+              {
+                id: APP_UUID,
+                roomId: ROOM_UUID,
+                propertyId: PROP_UUID,
+                userId: null,
+                fullName: "NGUYEN VAN MINH",
+                phone: "0912345678",
+                email: "minh@example.com",
+                nationalIdEncrypted: vals.nationalIdEncrypted,
+                birthDate: "1998-08-15",
+                permanentAddress: "Cầu Giấy, Hà Nội",
+                desiredMoveInDate: "2026-12-15",
+                desiredEndDate: null,
+                occupantsCount: 1,
+                notes: null,
+                qrScanned: true,
+                status: "pending",
+                rejectionReason: null,
+                convertedContractId: null,
+                createdAt: new Date("2026-12-09T10:00:00Z"),
+              },
+            ]),
+          };
+        }),
+      }))
+      .mockImplementationOnce(() => ({
+        values: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([]),
+        }),
+      }));
 
     const dto = await submitRentalApplication({
       roomId: ROOM_UUID,
