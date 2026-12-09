@@ -574,3 +574,43 @@ export const viewingAppointments = pgTable(
   ],
 );
 
+export const rentalApplications = pgTable(
+  "rental_applications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    fullName: text("full_name").notNull(),
+    phone: text("phone").notNull(),
+    email: text("email"),
+    nationalIdEncrypted: text("national_id_encrypted"),
+    birthDate: date("birth_date"),
+    permanentAddress: text("permanent_address"),
+    desiredMoveInDate: date("desired_move_in_date").notNull(),
+    desiredEndDate: date("desired_end_date"),
+    occupantsCount: integer("occupants_count").default(1).notNull(),
+    notes: text("notes"),
+    qrScanned: boolean("qr_scanned").default(false).notNull(),
+    status: text("status").default("pending").notNull(),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    rejectionReason: text("rejection_reason"),
+    convertedContractId: uuid("converted_contract_id").references(() => contracts.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("rental_applications_property_status_idx").on(table.propertyId, table.status),
+    index("rental_applications_room_id_idx").on(table.roomId),
+  ],
+);
+
