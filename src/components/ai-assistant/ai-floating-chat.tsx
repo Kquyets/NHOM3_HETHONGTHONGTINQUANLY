@@ -11,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "../../lib/auth-context";
 import { apiClient } from "../../lib/api-client";
+import type { AiActionDraftDto } from "../../modules/ai/ai-agent.service";
 import { AiMessageList } from "./ai-message-list";
 import { INITIAL_OWNER_SUGGESTIONS, type ChatItem } from "./ai-types";
 
@@ -66,6 +67,7 @@ export function AiFloatingChat() {
         reply: string;
         toolsUsed: string[];
         suggestions: string[];
+        actionDraft?: AiActionDraftDto;
       }>("/api/ai/chat", {
         method: "POST",
         body: JSON.stringify({ message: textToSend, history }),
@@ -79,6 +81,7 @@ export function AiFloatingChat() {
           text: res.reply,
           toolsUsed: res.toolsUsed,
           suggestions: res.suggestions,
+          actionDraft: res.actionDraft,
           timestamp: new Date(),
         },
       ]);
@@ -108,6 +111,12 @@ export function AiFloatingChat() {
         timestamp: new Date(),
       },
     ]);
+  };
+
+  const handleDraftUpdated = (updated: AiActionDraftDto) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.actionDraft?.id === updated.id ? { ...m, actionDraft: updated } : m)),
+    );
   };
 
   const handleCopy = (text: string, id: string) => {
@@ -277,6 +286,7 @@ export function AiFloatingChat() {
               copiedId={copiedId}
               onCopy={handleCopy}
               onSendSuggestion={(sug) => void handleSend(sug)}
+              onDraftUpdated={handleDraftUpdated}
               messagesEndRef={messagesEndRef}
               variant="compact"
             />
