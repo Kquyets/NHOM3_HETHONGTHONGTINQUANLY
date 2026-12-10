@@ -11,6 +11,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import type { TenantPortalData } from "../../modules/tenant-portal/tenant-portal.service";
+import { CccdQrScanner } from "../applications/cccd-qr-scanner";
 
 interface TenantProfileModalProps {
   stay: TenantPortalData["stay"];
@@ -143,6 +144,14 @@ export function TenantProfileModal(props: TenantProfileModalProps) {
         )}
 
         <form onSubmit={onSubmit} style={{ display: "grid", gap: 12 }}>
+          <CccdQrScanner
+            onScanned={(data) => {
+              setPFullName(data.fullName);
+              setPCitizenId(data.nationalId);
+              setPBirthDate(data.birthDate);
+              setPHometown(data.permanentAddress);
+            }}
+          />
           {profileError && (
             <div style={{ background: "rgba(239, 68, 68, 0.1)", border: "1px solid #ef4444", color: "#dc2626", padding: "8px 12px", borderRadius: "var(--radius-md)", fontSize: "var(--text-xs)", display: "flex", alignItems: "center", gap: 6 }}>
               <WarningCircle size={14} weight="bold" /> <span>{profileError}</span>
