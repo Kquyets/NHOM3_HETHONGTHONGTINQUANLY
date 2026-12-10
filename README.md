@@ -658,13 +658,20 @@ Muốn xóa cả dữ liệu PostgreSQL local và tạo lại từ đầu, chạ
 ### Lệnh kiểm tra
 
 ```bash
+npm run check:ui-lines
 npm run lint
 npm run typecheck
 npm test
 npm run build
 ```
 
-Các lệnh trên chạy lint, kiểm tra TypeScript, test và production build. Toàn bộ các module nghiệp vụ, API, xác thực và AI Agent đã được triển khai hoàn chỉnh và vượt qua toàn bộ 351 bài kiểm tra tự động (48 file test). Xem chi tiết endpoint tại mục [API Contract](#7-api-contract).
+Các lệnh trên chạy kiểm tra giới hạn độ dài file UI (`<= 600` dòng), ESLint, TypeScript, Vitest và production build. Toàn bộ các module nghiệp vụ, API, bảo mật, AI Agent chờ duyệt, kế toán, thuế `01/BĐS`, PWA và OpenAPI/MCP đã được triển khai và kiểm thử tự động.
+
+### Tài liệu chuyên sâu
+
+- [Kiến trúc Cơ sở dữ liệu & 17 Migration (318 cột)](docs/database-architecture.md)
+- [Kế toán Bút toán kép, Thuế 01/BĐS & Webhook Ngân hàng](docs/finance-accounting.md)
+- [Tài liệu OpenAPI 3.1 & Máy chủ MCP chỉ đọc](docs/mcp-integration.md)
 
 ---
 
@@ -684,11 +691,24 @@ JWT_SECRET=
 JWT_REFRESH_SECRET=
 AUTH_SECRET=
 
-# AI Assistant (tùy chọn - dùng Google Gemini nếu cấu hình, ngược lại dùng engine local)
+# AI Assistant & Gemini Vision OCR (tùy chọn - fallback về engine local nếu bỏ trống)
 GEMINI_API_KEY=
+
+# Mã hóa dữ liệu nhạy cảm CCCD (AES-256-GCM)
+PII_ENCRYPTION_KEY=
+
+# Thông báo tự động Email / Zalo ZNS / Cron & Web Push (tùy chọn)
+RESEND_API_KEY=
+ZALO_OA_ACCESS_TOKEN=
+ZALO_ZNS_TEMPLATE_ID=
+CRON_SECRET=
+BANK_WEBHOOK_SECRET=
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
 ```
 
-Các biến cho MongoDB Atlas, Email/Telegram hoặc cổng thanh toán trực tuyến sẽ được bổ sung khi triển khai các phần mở rộng tương ứng.
+Xem đầy đủ ghi chú các biến môi trường trong `.env.example`.
 
 ---
 
