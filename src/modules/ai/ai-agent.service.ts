@@ -7,7 +7,6 @@ import {
   contracts,
   contractTenants,
   invoices,
-  properties,
   rooms,
   tenants,
 } from "../../lib/database/schema";
