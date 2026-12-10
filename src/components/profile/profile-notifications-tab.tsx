@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle } from "@phosphor-icons/react";
+import { BellRinging, CheckCircle } from "@phosphor-icons/react";
+import { apiClient } from "../../lib/api-client";
+import type { NotificationPreferenceDto } from "../../modules/notifications/reminder.service";
 
 type NotifPrefs = {
   invoice: boolean;
@@ -43,6 +45,53 @@ export function ProfileNotificationsTab() {
   });
   const [ready, setReady] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [channelPrefs, setChannelPrefs] = useState<Omit<NotificationPreferenceDto, "userId">>({
+    emailEnabled: true,
+    zaloEnabled: false,
+    inAppEnabled: true,
+    zaloPhone: "",
+    overdueDaysThreshold: 3,
+    contractExpiryDaysThreshold: 30,
+  });
+  const [savingChannels, setSavingChannels] = useState(false);
+  const [channelError, setChannelError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void apiClient<{ preferences: NotificationPreferenceDto }>("/api/notifications/preferences")
+      .then((res) => {
+        if (res.preferences) {
+          setChannelPrefs({
+            emailEnabled: res.preferences.emailEnabled,
+            zaloEnabled: res.preferences.zaloEnabled,
+            inAppEnabled: res.preferences.inAppEnabled,
+            zaloPhone: res.preferences.zaloPhone || "",
+            overdueDaysThreshold: res.preferences.overdueDaysThreshold,
+            contractExpiryDaysThreshold: res.preferences.contractExpiryDaysThreshold,
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const handleSaveChannelPrefs = async () => {
+    try {
+      setSavingChannels(true);
+      setChannelError(null);
+      await apiClient("/api/notifications/preferences", {
+        method: "PUT",
+        body: JSON.stringify({
+          ...channelPrefs,
+          zaloPhone: channelPrefs.zaloPhone?.trim() || null,
+        }),
+      });
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 2500);
+    } catch (err) {
+      setChannelError(err instanceof Error ? err.message : "Không thể lưu kênh nhận thông báo.");
+    } finally {
+      setSavingChannels(false);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -132,6 +181,51 @@ export function ProfileNotificationsTab() {
             </label>
           </div>
         ))}
+
+        {/* Delivery Channels (Email / Zalo ZNS / In-App) */}
+        <div style={{ borderTop: "1px dashed var(--color-border)", paddingTop: 14, display: "grid", gap: 10 }}>
+          <div style={{ fontSize: "var(--text-sm)", fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+            <BellRinging size={16} style={{ color: "var(--color-primary)" }} />
+            Kênh nhận nhắc nợ &amp; cảnh báo hạn hợp đồng
+          </div>
+          {channelError && <div className="alert-error" role="alert" style={{ fontSize: "var(--text-xs)" }}>{channelError}</div>}
+
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: "var(--text-xs)" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <input type="checkbox" checked={channelPrefs.inAppEnabled} onChange={(e) => setChannelPrefs((p) => ({ ...p, inAppEnabled: e.target.checked }))} />
+              Thông báo trong ứng dụng
+            </label>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <input type="checkbox" checked={channelPrefs.emailEnabled} onChange={(e) => setChannelPrefs((p) => ({ ...p, emailEnabled: e.target.checked }))} />
+              Email (SMTP / Resend)
+            </label>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <input type="checkbox" checked={channelPrefs.zaloEnabled} onChange={(e) => setChannelPrefs((p) => ({ ...p, zaloEnabled: e.target.checked }))} />
+              Zalo ZNS (Official Account)
+            </label>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8 }}>
+            <div>
+              <label className="field-label" htmlFor="pref-zalo-phone">Số ĐT nhận Zalo ZNS</label>
+              <input id="pref-zalo-phone" type="tel" className="input-field" placeholder="VD: 0912345678" value={channelPrefs.zaloPhone || ""} onChange={(e) => setChannelPrefs((p) => ({ ...p, zaloPhone: e.target.value }))} />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="pref-overdue">Nhắc quá hạn sau (ngày)</label>
+              <input id="pref-overdue" type="number" min={1} max={90} className="input-field" value={channelPrefs.overdueDaysThreshold} onChange={(e) => setChannelPrefs((p) => ({ ...p, overdueDaysThreshold: Number(e.target.value) }))} />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="pref-expiry">Cảnh báo HĐ trước (ngày)</label>
+              <input id="pref-expiry" type="number" min={1} max={180} className="input-field" value={channelPrefs.contractExpiryDaysThreshold} onChange={(e) => setChannelPrefs((p) => ({ ...p, contractExpiryDaysThreshold: Number(e.target.value) }))} />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button type="button" className="btn-primary" style={{ fontSize: "var(--text-xs)" }} disabled={savingChannels} onClick={() => void handleSaveChannelPrefs()}>
+              {savingChannels ? "Đang lưu..." : "Lưu kênh nhận thông báo"}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
