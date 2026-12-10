@@ -65,6 +65,16 @@ describe("contract electronic signing & SHA-256 verification", () => {
     expect(tamperedReport.hashMismatch).toBe(true);
     expect(tamperedReport.currentHash).not.toBe(sealedHash);
     expect(tamperedReport.message).toContain("SHA-256");
+
+    const inventoryTamper = verifyContractIntegrity(
+      {
+        ...baseContract,
+        handoverInventory: "1 giường (đã sửa)",
+        contentHash: sealedHash,
+      },
+      [{ contractHash: sealedHash, contractVersion: 1 }],
+    );
+    expect(inventoryTamper.hashMismatch).toBe(true);
   });
 
   it("masks email and SMS OTP destinations", () => {

@@ -13,6 +13,7 @@ import {
   FileText,
   MagnifyingGlass,
   PenNib,
+  PencilSimple,
   Phone,
   Plus,
   Printer,
@@ -31,6 +32,7 @@ import { LiquidateContractModal } from "../../components/contracts/liquidate-con
 import { ManageOccupantsModal } from "../../components/contracts/manage-occupants-modal";
 import { PrintableContractModal } from "../../components/contracts/printable-contract-modal";
 import { ElectronicSignatureModal } from "../../components/contracts/electronic-signature-modal";
+import { EditContractTermsModal } from "../../components/contracts/edit-contract-terms-modal";
 import { ApplicationsPanel } from "../../components/contracts/applications-panel";
 import { AppointmentsPanel } from "../../components/contracts/appointments-panel";
 import { AppHeader } from "../../components/layout/app-header";
@@ -79,6 +81,7 @@ export default function ContractsPage() {
   const [managingOccupantsContract, setManagingOccupantsContract] = useState<ContractRow | null>(null);
   const [liquidatingContract, setLiquidatingContract] = useState<ContractRow | null>(null);
   const [signingContract, setSigningContract] = useState<ContractRow | null>(null);
+  const [editingTermsContract, setEditingTermsContract] = useState<ContractRow | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     message: string;
@@ -432,6 +435,11 @@ export default function ContractsPage() {
                             <button type="button" className="btn-secondary" style={{ padding: "4px 8px", fontSize: "var(--text-xs)" }} onClick={() => setSigningContract(contract)} title="Ký điện tử OTP & Tải PDF xác thực">
                               <PenNib size={13} /> Ký ĐT / PDF
                             </button>
+                            {(contract.status === "draft" || contract.status === "active") && (
+                              <button type="button" className="btn-ghost" style={{ padding: "4px 8px", fontSize: "var(--text-xs)" }} onClick={() => setEditingTermsContract(contract)} title="Chỉnh sửa điều khoản hợp đồng">
+                                <PencilSimple size={13} /> Sửa ĐK
+                              </button>
+                            )}
                             <button type="button" className="btn-ghost" style={{ padding: "4px 8px", fontSize: "var(--text-xs)" }} onClick={() => setPrintContract(contract)}>
                               <Printer size={13} /> In HĐ
                             </button>
@@ -498,6 +506,13 @@ export default function ContractsPage() {
             userRole={user?.role}
             onClose={() => setSigningContract(null)}
             onSigned={() => void loadInitialData()}
+          />
+        )}
+        {editingTermsContract && (
+          <EditContractTermsModal
+            contract={editingTermsContract}
+            onClose={() => setEditingTermsContract(null)}
+            onUpdated={loadInitialData}
           />
         )}
       </AnimatePresence>
