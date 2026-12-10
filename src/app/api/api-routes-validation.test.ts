@@ -20,6 +20,12 @@ import { POST as propertyPost } from "./properties/route";
 import { POST as paymentPost } from "./invoices/[invoiceId]/payments/route";
 import { PATCH as maintenancePatch } from "./maintenance/[requestId]/route";
 import { POST as tenantPortalPost } from "./tenant-portal/route";
+import { POST as applicationsPost } from "./applications/route";
+import { PATCH as applicationPatch } from "./applications/[id]/route";
+import { POST as meterOcrPost } from "./meters/ocr/route";
+import { POST as pushSubscribePost } from "./push/subscribe/route";
+import { POST as appointmentPost } from "./explore/[id]/appointments/route";
+import { PATCH as appointmentPatch } from "./appointments/[appointmentId]/route";
 
 describe("API Route Validation & Error Responses", () => {
   it("returns 400 VALIDATION_ERROR instead of 500 on malformed JSON or missing auth fields", async () => {
@@ -89,5 +95,64 @@ describe("API Route Validation & Error Responses", () => {
     );
     expect(res.status).toBe(403);
     expect((await res.json()).error.code).toBe("FORBIDDEN");
+  });
+
+  it("validates new STT 7, 8, 11, 12 endpoint payloads with clean 400 VALIDATION_ERROR", async () => {
+    const appRes = await applicationsPost(
+      new NextRequest("http://localhost/api/applications", {
+        method: "POST",
+        body: JSON.stringify({ roomId: "11111111-1111-4111-8111-111111111111", fullName: "A" }),
+      }),
+    );
+    expect(appRes.status).toBe(400);
+    expect((await appRes.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const appReviewRes = await applicationPatch(
+      new NextRequest("http://localhost/api/applications/app-1", {
+        method: "PATCH",
+        body: JSON.stringify({ status: "pending" }),
+      }),
+      { params: Promise.resolve({ id: "app-1" }) },
+    );
+    expect(appReviewRes.status).toBe(400);
+    expect((await appReviewRes.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const ocrRes = await meterOcrPost(
+      new NextRequest("http://localhost/api/meters/ocr", {
+        method: "POST",
+        body: JSON.stringify({ utilityType: "electricity" }),
+      }),
+    );
+    expect(ocrRes.status).toBe(400);
+    expect((await ocrRes.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const pushRes = await pushSubscribePost(
+      new NextRequest("http://localhost/api/push/subscribe", {
+        method: "POST",
+        body: JSON.stringify({ endpoint: "" }),
+      }),
+    );
+    expect(pushRes.status).toBe(400);
+    expect((await pushRes.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const apptPostRes = await appointmentPost(
+      new NextRequest("http://localhost/api/explore/exp-hn-01/appointments", {
+        method: "POST",
+        body: JSON.stringify({ applicantName: "Nam", applicantPhone: "12" }),
+      }),
+      { params: Promise.resolve({ id: "exp-hn-01" }) },
+    );
+    expect(apptPostRes.status).toBe(400);
+    expect((await apptPostRes.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const apptPatchRes = await appointmentPatch(
+      new NextRequest("http://localhost/api/appointments/appt-1", {
+        method: "PATCH",
+        body: JSON.stringify({ status: "invalid" }),
+      }),
+      { params: Promise.resolve({ appointmentId: "appt-1" }) },
+    );
+    expect(apptPatchRes.status).toBe(400);
+    expect((await apptPatchRes.json()).error.code).toBe("VALIDATION_ERROR");
   });
 });
