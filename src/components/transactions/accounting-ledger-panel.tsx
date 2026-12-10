@@ -30,9 +30,11 @@ export function AccountingLedgerPanel() {
   const [txAmount, setTxAmount] = useState(3500000);
   const [txContent, setTxContent] = useState("TT P101 202612");
   const [webhookMsg, setWebhookMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const [l, r, w] = await Promise.all([
         apiClient<GeneralLedgerReportDto>("/api/finance/ledger"),
@@ -42,6 +44,8 @@ export function AccountingLedgerPanel() {
       setLedger(l);
       setReceivables(r);
       setWebhooks(w.logs ?? []);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Không tải được dữ liệu kế toán.");
     } finally {
       setLoading(false);
     }
@@ -53,9 +57,12 @@ export function AccountingLedgerPanel() {
 
   const handleSync = async () => {
     setSyncing(true);
+    setErrorMsg(null);
     try {
       await apiClient("/api/finance/ledger", { method: "POST" });
       await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Đồng bộ sổ cái thất bại.");
     } finally {
       setSyncing(false);
     }
@@ -64,31 +71,44 @@ export function AccountingLedgerPanel() {
   const handleReconcileTest = async (e: FormEvent) => {
     e.preventDefault();
     setWebhookMsg(null);
-    const ref = txRef.trim() || `SIM-${Date.now()}`;
-    const res = await apiClient<{ status: string; message: string }>("/api/webhooks/bank", {
-      method: "POST",
-      body: JSON.stringify({
-        provider: "sepay",
-        transactionRef: ref,
-        transferAmount: Number(txAmount),
-        transferContent: txContent,
-      }),
-    });
-    setWebhookMsg(`[${res.status}] ${res.message}`);
-    setTxRef("");
-    await loadAll();
+    setErrorMsg(null);
+    try {
+      const ref = txRef.trim() || `SIM-${Date.now()}`;
+      const res = await apiClient<{ status: string; message: string }>("/api/webhooks/bank", {
+        method: "POST",
+        body: JSON.stringify({
+          provider: "sepay",
+          transactionRef: ref,
+          transferAmount: Number(txAmount),
+          transferContent: txContent,
+        }),
+      });
+      setWebhookMsg(`[${res.status}] ${res.message}`);
+      setTxRef("");
+      await loadAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gửi đối soát webhook thất bại.");
+    }
   };
 
   const handleDownloadCsv = async () => {
-    const res = await fetch("/api/finance/ledger/export", { credentials: "include" });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "so-cai-ke-toan.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/finance/ledger/export", { credentials: "include" });
+      if (!res.ok) {
+        setErrorMsg("Không thể xuất file CSV sổ cái kế toán.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "so-cai-ke-toan.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setErrorMsg("Mất kết nối khi tải file CSV sổ cái.");
+    }
   };
 
   if (loading) {
@@ -101,6 +121,7 @@ export function AccountingLedgerPanel() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {errorMsg && <div className="alert-error">{errorMsg}</div>}
       <div className="card" style={{ padding: 16, display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <CheckCircle size={20} weight="fill" style={{ color: ledger?.isBalanced ? "#059669" : "#dc2626" }} />
@@ -176,9 +197,9 @@ export function AccountingLedgerPanel() {
           Đối soát tự động Webhook Ngân hàng (SePay / VietQR)
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
-          <input placeholder="Mã GD (để trống tự sinh)" value={txRef} onChange={(e) => setTxRef(e.target.value)} />
-          <input type="number" min={1000} value={txAmount} onChange={(e) => setTxAmount(Number(e.target.value))} placeholder="Số tiền (VNĐ)" />
-          <input value={txContent} onChange={(e) => setTxContent(e.target.value)} placeholder="Nội dung CK (vd: TT P101 202612)" />
+          <input aria-label="Mã giao dịch ngân hàng" placeholder="Mã GD (để trống tự sinh)" value={txRef} onChange={(e) => setTxRef(e.target.value)} />
+          <input aria-label="Số tiền chuyển khoản" type="number" min={1000} value={txAmount} onChange={(e) => setTxAmount(Number(e.target.value))} placeholder="Số tiền (VNĐ)" />
+          <input aria-label="Nội dung chuyển khoản" value={txContent} onChange={(e) => setTxContent(e.target.value)} placeholder="Nội dung CK (vd: TT P101 202612)" />
           <button type="submit" className="btn-secondary">Gửi webhook đối soát</button>
         </div>
         {webhookMsg && <div style={{ fontSize: "0.84rem", fontWeight: 600, color: "#2563eb" }}>{webhookMsg}</div>}
