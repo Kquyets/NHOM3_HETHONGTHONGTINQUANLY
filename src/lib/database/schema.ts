@@ -709,3 +709,24 @@ export const aiActionLogs = pgTable(
   ],
 );
 
+export const taxConfigs = pgTable(
+  "tax_configs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    taxYear: integer("tax_year").notNull(),
+    annualThresholdVnd: integer("annual_threshold_vnd").default(500000000).notNull(),
+    vatRatePercent: numeric("vat_rate_percent", { precision: 5, scale: 2 }).default("5.00").notNull(),
+    pitRatePercent: numeric("pit_rate_percent", { precision: 5, scale: 2 }).default("5.00").notNull(),
+    warningRatioPercent: integer("warning_ratio_percent").default(85).notNull(),
+    declarationFormCode: text("declaration_form_code").default("01/BĐS").notNull(),
+    policyNote: text("policy_note"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("tax_configs_owner_year_unique").on(table.ownerId, table.taxYear),
+  ],
+);
+
