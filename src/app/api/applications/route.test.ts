@@ -60,7 +60,7 @@ describe("/api/applications routes", () => {
     const patchRes = await reviewAppRoute(
       new NextRequest("http://localhost/api/applications/app-1", {
         method: "PATCH",
-        body: JSON.stringify({ action: "approve", monthlyRent: 3500000 }),
+        body: JSON.stringify({ status: "approved" }),
       }),
       { params: Promise.resolve({ id: "app-1" }) },
     );

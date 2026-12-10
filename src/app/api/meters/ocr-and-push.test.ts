@@ -21,7 +21,7 @@ vi.mock("../../../modules/meters/meter-ocr.service", () => ({
 }));
 
 vi.mock("../../../modules/notifications/push.service", () => ({
-  getVapidPublicKey: mockGetVapid,
+  getVapidConfig: () => ({ publicKey: mockGetVapid() }),
   sendWebPushToUser: mockSendPush,
   savePushSubscription: vi.fn(),
   deletePushSubscription: vi.fn(),

@@ -20,7 +20,7 @@ vi.mock("../../../../modules/integrations/api-key.service", () => ({
   revokeApiKey: mockRevokeKey,
 }));
 
-vi.mock("../../../modules/integrations/openapi.service", () => ({
+vi.mock("../../../../modules/integrations/openapi.service", () => ({
   buildOpenApiSpec: mockBuildOpenApi,
 }));
 
