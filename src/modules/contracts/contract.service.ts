@@ -11,6 +11,7 @@ import {
   users,
 } from "../../lib/database/schema";
 import { AppError } from "../../errors/app-error";
+import { maskNationalId } from "../../lib/crypto/pii";
 import { createNotification } from "../notifications/notification.service";
 import { verifyContractIntegrity } from "./contract-hash";
 
@@ -252,7 +253,7 @@ export async function listContracts(userId: string, role: string): Promise<Contr
         id: m.id,
         fullName: m.fullName,
         phone: m.phone,
-        citizenId: m.citizenId,
+        citizenId: maskNationalId(m.citizenId),
         userId: m.userId,
       });
       tenantMap.set(m.contractId, list);
@@ -386,7 +387,7 @@ export async function getContract(
 
   return {
     ...row,
-    tenants: linkedTenants,
+    tenants: linkedTenants.map((t) => ({ ...t, citizenId: maskNationalId(t.citizenId) })),
     hashMismatch: integrity.hashMismatch,
   };
 }

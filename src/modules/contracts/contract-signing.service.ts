@@ -2,6 +2,7 @@ import { createHash, randomInt } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { getJwtSecret } from "../../config/env";
 import { AppError } from "../../errors/app-error";
+import { maskNationalId } from "../../lib/crypto/pii";
 import { getDatabase } from "../../lib/database/client";
 import {
   contracts,
@@ -231,7 +232,10 @@ export async function resolveContractSigningAccess(
 
   return {
     contract: contractRow,
-    tenants: linkedTenants,
+    tenants: linkedTenants.map((t) => ({
+      ...t,
+      citizenId: maskNationalId(t.citizenId),
+    })),
     landlord: landlordRow
       ? {
           ...landlordRow,

@@ -206,6 +206,29 @@ describe("createTenant", () => {
       createTenant(OWNER.userId, OWNER.role, { fullName: "" }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
+
+  it("encrypts nationalId on write and masks it in returned DTO", async () => {
+    let storedCiphertext = "";
+    mockDb.insert.mockImplementationOnce(() => ({
+      values: vi.fn((vals: { nationalIdEncrypted: string }) => {
+        storedCiphertext = vals.nationalIdEncrypted;
+        return {
+          returning: vi.fn().mockResolvedValue([
+            { ...mockTenant, nationalId: vals.nationalIdEncrypted },
+          ]),
+        };
+      }),
+    }));
+
+    const res = await createTenant(OWNER.userId, OWNER.role, {
+      fullName: "Nguyễn Văn A",
+      nationalId: "001200012345",
+    });
+
+    expect(storedCiphertext.startsWith("enc:v1:")).toBe(true);
+    expect(storedCiphertext).not.toContain("001200012345");
+    expect(res.nationalId).toBe("********2345");
+  });
 });
 
 // ---------------------------------------------------------------------------
