@@ -5,6 +5,7 @@ import {
   Lightning,
   Receipt,
   ShieldCheck,
+  Sparkle,
   Users,
   Wrench,
 } from "@phosphor-icons/react";
@@ -58,6 +59,15 @@ export const OWNER_TEMPLATE_CATEGORIES = [
     icon: Users,
     label: "Khách thuê",
     queries: ["Danh bạ khách thuê đang ở trọ", "Tìm khách thuê theo phòng"],
+  },
+  {
+    icon: Sparkle,
+    label: "Tác vụ AI (Chờ chủ nhà duyệt)",
+    queries: [
+      "Lập hóa đơn tháng 12 cho nhà A",
+      "Soạn tin nhắc nợ các phòng chưa thanh toán",
+      "Phân loại và gán yêu cầu sửa chữa đang chờ",
+    ],
   },
 ];
 

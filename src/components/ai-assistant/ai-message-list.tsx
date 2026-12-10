@@ -2,6 +2,8 @@
 
 import type { RefObject } from "react";
 import { Check, Copy, Sparkle } from "@phosphor-icons/react";
+import type { AiActionDraftDto } from "../../modules/ai/ai-agent.service";
+import { AiDraftCard } from "./ai-draft-card";
 import { AiMarkdown } from "./ai-markdown";
 import type { ChatItem } from "./ai-types";
 
@@ -11,6 +13,7 @@ type AiMessageListProps = {
   copiedId: string | null;
   onCopy: (text: string, id: string) => void;
   onSendSuggestion: (suggestion: string) => void;
+  onDraftUpdated?: (draft: AiActionDraftDto) => void;
   messagesEndRef: RefObject<HTMLDivElement | null>;
   variant?: "compact" | "full";
 };
@@ -21,6 +24,7 @@ export function AiMessageList({
   copiedId,
   onCopy,
   onSendSuggestion,
+  onDraftUpdated,
   messagesEndRef,
   variant = "full",
 }: AiMessageListProps) {
@@ -99,6 +103,13 @@ export function AiMessageList({
               ) : (
                 <div>
                   <AiMarkdown content={m.text} size={variant} />
+                  {m.actionDraft && (
+                    <AiDraftCard
+                      draft={m.actionDraft}
+                      compact={isCompact}
+                      onDraftUpdated={onDraftUpdated}
+                    />
+                  )}
                   {m.toolsUsed && m.toolsUsed.length > 0 && (
                     <div
                       style={{

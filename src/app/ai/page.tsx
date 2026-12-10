@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowsCounterClockwise, PaperPlaneRight, Sparkle } from "@phosphor-icons/react";
+import { ArrowsCounterClockwise, ClockCounterClockwise, PaperPlaneRight, Sparkle } from "@phosphor-icons/react";
 import { AppHeader } from "../../components/layout/app-header";
+import { AiAuditModal } from "../../components/ai-assistant/ai-audit-modal";
 import { AiMessageList } from "../../components/ai-assistant/ai-message-list";
+import type { AiActionDraftDto } from "../../modules/ai/ai-agent.service";
 import {
   OWNER_TEMPLATE_CATEGORIES,
   TENANT_TEMPLATE_CATEGORIES,
@@ -37,6 +39,7 @@ export default function AiAssistantPage() {
   const [inputMessage, setInputMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showAuditModal, setShowAuditModal] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -74,6 +77,7 @@ export default function AiAssistantPage() {
         reply: string;
         toolsUsed: string[];
         suggestions: string[];
+        actionDraft?: AiActionDraftDto;
       }>("/api/ai/chat", {
         method: "POST",
         body: JSON.stringify({ message: query, history }),
@@ -87,6 +91,7 @@ export default function AiAssistantPage() {
           text: res.reply,
           toolsUsed: res.toolsUsed,
           suggestions: res.suggestions,
+          actionDraft: res.actionDraft,
           timestamp: new Date(),
         },
       ]);
@@ -115,6 +120,12 @@ export default function AiAssistantPage() {
         timestamp: new Date(),
       },
     ]);
+  };
+
+  const handleDraftUpdated = (updated: AiActionDraftDto) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.actionDraft?.id === updated.id ? { ...m, actionDraft: updated } : m)),
+    );
   };
 
   const handleCopy = (text: string, id: string) => {
@@ -156,28 +167,41 @@ export default function AiAssistantPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleReset}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              background: "rgba(210, 195, 246, 0.08)",
-              border: "1px solid rgba(210, 195, 246, 0.22)",
-              color: "var(--color-fg-2)",
-              padding: "8px 14px",
-              borderRadius: "var(--radius-md, 8px)",
-              fontSize: "0.85rem",
-              fontWeight: 600,
-              cursor: "pointer",
-              backdropFilter: "blur(8px)",
-              WebkitBackdropFilter: "blur(8px)",
-            }}
-          >
-            <ArrowsCounterClockwise size={16} />
-            <span>Làm mới hội thoại</span>
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {!isTenant && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowAuditModal(true)}
+                style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.85rem" }}
+              >
+                <ClockCounterClockwise size={16} />
+                <span>Nhật ký AI Agent</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleReset}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                background: "rgba(210, 195, 246, 0.08)",
+                border: "1px solid rgba(210, 195, 246, 0.22)",
+                color: "var(--color-fg-2)",
+                padding: "8px 14px",
+                borderRadius: "var(--radius-md, 8px)",
+                fontSize: "0.85rem",
+                fontWeight: 600,
+                cursor: "pointer",
+                backdropFilter: "blur(8px)",
+                WebkitBackdropFilter: "blur(8px)",
+              }}
+            >
+              <ArrowsCounterClockwise size={16} />
+              <span>Làm mới hội thoại</span>
+            </button>
+          </div>
         </div>
 
         <div className="ai-workspace-grid">
@@ -254,6 +278,7 @@ export default function AiAssistantPage() {
               copiedId={copiedId}
               onCopy={handleCopy}
               onSendSuggestion={(sug) => void handleSend(sug)}
+              onDraftUpdated={handleDraftUpdated}
               messagesEndRef={messagesEndRef}
               variant="full"
             />
@@ -322,6 +347,7 @@ export default function AiAssistantPage() {
           </div>
         </div>
       </main>
+      {showAuditModal && <AiAuditModal onClose={() => setShowAuditModal(false)} />}
     </div>
   );
 }

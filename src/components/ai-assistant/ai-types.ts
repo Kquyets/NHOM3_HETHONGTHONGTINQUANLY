@@ -1,9 +1,12 @@
+import type { AiActionDraftDto } from "../../modules/ai/ai-agent.service";
+
 export type ChatItem = {
   id: string;
   role: "user" | "model";
   text: string;
   toolsUsed?: string[];
   suggestions?: string[];
+  actionDraft?: AiActionDraftDto;
   timestamp: Date;
 };
 
