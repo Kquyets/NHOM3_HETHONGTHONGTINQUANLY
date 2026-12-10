@@ -34,6 +34,14 @@ export function ReminderLogsModal({ onClose }: { onClose: () => void }) {
     void loadLogs();
   }, [loadLogs]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   const handleRunNow = async () => {
     try {
       setRunning(true);
@@ -77,6 +85,7 @@ export function ReminderLogsModal({ onClose }: { onClose: () => void }) {
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-labelledby="reminder-logs-modal-title"
     >
       <motion.div
         className="card"
@@ -88,7 +97,7 @@ export function ReminderLogsModal({ onClose }: { onClose: () => void }) {
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
           <div>
-            <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+            <h2 id="reminder-logs-modal-title" style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
               <BellRinging size={20} style={{ color: "var(--color-primary)" }} />
               Nhắc nợ &amp; Cảnh báo hạn hợp đồng tự động
             </h2>
