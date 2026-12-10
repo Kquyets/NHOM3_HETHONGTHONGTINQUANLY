@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { AppError } from "../../../../errors/app-error";
 import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import { getDatabase } from "../../../../lib/database/client";
@@ -11,19 +12,31 @@ import {
 import type { UtilityType } from "../../../../modules/meters/meter.service";
 import { createNotification } from "../../../../modules/notifications/notification.service";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { parseJsonBody } from "../../../../utils/validation";
+
+const MeterOcrSchema = z
+  .object({
+    action: z.string().optional(),
+    utilityType: z.enum(["electricity", "water"]).optional(),
+    roomId: z.string().optional(),
+    confirmedReading: z.coerce.number().optional(),
+    previousValue: z.coerce.number().nullable().optional(),
+    imageDataUrl: z.string().optional(),
+    imageBase64: z.string().optional(),
+    mimeType: z.string().optional(),
+    filename: z.string().optional(),
+    rawOcrText: z.string().optional(),
+  })
+  .passthrough();
 
 // POST /api/meters/ocr
 export async function POST(request: NextRequest): Promise<Response> {
   try {
     await requireAuthContext(request);
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-
-    if (!body || typeof body !== "object") {
-      return errorResponse(new AppError("VALIDATION_ERROR", "Dữ liệu gửi lên phải là JSON."));
-    }
+    const body = await parseJsonBody(request, MeterOcrSchema, "Dữ liệu gửi lên phải là JSON.");
 
     const utilityType: UtilityType = body.utilityType === "water" ? "water" : "electricity";
-    const roomId = typeof body.roomId === "string" && body.roomId.trim() ? body.roomId.trim() : undefined;
+    const roomId = body.roomId?.trim() || undefined;
 
     if (body.action === "tenant-submit") {
       if (!roomId) {

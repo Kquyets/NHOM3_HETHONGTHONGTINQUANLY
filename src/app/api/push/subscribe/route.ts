@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { AppError } from "../../../../errors/app-error";
+import { z } from "zod";
 import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import {
   removePushSubscription,
@@ -7,15 +7,33 @@ import {
   type PushSubscriptionInput,
 } from "../../../../modules/notifications/push.service";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { parseJsonBody } from "../../../../utils/validation";
+
+const SubscribePushSchema = z
+  .object({
+    endpoint: z.string().trim().min(1, "Thiếu endpoint đăng ký Web Push.").optional(),
+    keys: z
+      .object({
+        p256dh: z.string().optional(),
+        auth: z.string().optional(),
+      })
+      .optional(),
+  })
+  .passthrough();
+
+const UnsubscribePushSchema = z.object({
+  endpoint: z.string().trim().min(1, "Thiếu endpoint để hủy đăng ký."),
+});
 
 // POST /api/push/subscribe
 export async function POST(request: NextRequest): Promise<Response> {
   try {
     const ctx = await requireAuthContext(request);
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body || typeof body !== "object") {
-      return errorResponse(new AppError("VALIDATION_ERROR", "Dữ liệu đăng ký không hợp lệ."));
-    }
+    const body = await parseJsonBody(
+      request,
+      SubscribePushSchema,
+      "Dữ liệu đăng ký không hợp lệ.",
+    );
 
     const saved = await savePushSubscription(
       ctx.userId,
@@ -33,14 +51,13 @@ export async function POST(request: NextRequest): Promise<Response> {
 export async function DELETE(request: NextRequest): Promise<Response> {
   try {
     const ctx = await requireAuthContext(request);
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    const endpoint = typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
+    const body = await parseJsonBody(
+      request,
+      UnsubscribePushSchema,
+      "Thiếu endpoint để hủy đăng ký.",
+    );
 
-    if (!endpoint) {
-      return errorResponse(new AppError("VALIDATION_ERROR", "Thiếu endpoint để hủy đăng ký."));
-    }
-
-    await removePushSubscription(ctx.userId, endpoint);
+    await removePushSubscription(ctx.userId, body.endpoint);
     return successResponse({ unsubscribed: true });
   } catch (error) {
     return errorResponse(error);
