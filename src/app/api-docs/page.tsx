@@ -91,11 +91,12 @@ export default function ApiDocsPage() {
           <div style={{ fontWeight: 700, fontSize: "1rem" }}>Kiểm thử trực tiếp MCP Server (`POST /api/mcp`)</div>
           <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr auto", gap: 10 }}>
             <input
+              aria-label="Bearer API Key để kiểm thử MCP"
               value={mcpToken}
               onChange={(e) => setMcpToken(e.target.value)}
               placeholder="Dán Bearer API Key (hm_live_...)"
             />
-            <select value={mcpTool} onChange={(e) => setMcpTool(e.target.value)}>
+            <select aria-label="Chọn công cụ MCP chỉ đọc" value={mcpTool} onChange={(e) => setMcpTool(e.target.value)}>
               <option value="lookup_unpaid_invoices">lookup_unpaid_invoices (invoices:read)</option>
               <option value="lookup_rooms">lookup_rooms (rooms:read)</option>
               <option value="lookup_contracts">lookup_contracts (contracts:read)</option>

@@ -66,8 +66,13 @@ export function ApiKeyManager() {
   };
 
   const handleRevoke = async (keyId: string) => {
-    await apiClient(`/api/integrations/api-keys/${keyId}`, { method: "DELETE" });
-    await loadKeys();
+    setError(null);
+    try {
+      await apiClient(`/api/integrations/api-keys/${keyId}`, { method: "DELETE" });
+      await loadKeys();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể thu hồi API key.");
+    }
   };
 
   const handleCopy = () => {
@@ -86,6 +91,7 @@ export function ApiKeyManager() {
         </div>
 
         <input
+          aria-label="Tên kết nối API Key"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Tên kết nối (vd: Claude MCP, PowerBI, Kế toán)"
