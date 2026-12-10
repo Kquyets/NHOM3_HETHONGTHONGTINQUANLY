@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 import { AppError } from "../../../../errors/app-error";
 import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import {
@@ -6,6 +7,22 @@ import {
   reconcileBankWebhook,
 } from "../../../../modules/finance/accounting.service";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { parseJsonBody } from "../../../../utils/validation";
+
+const BankWebhookSchema = z
+  .object({
+    provider: z.string().optional(),
+    gateway: z.string().optional(),
+    transactionRef: z.union([z.string(), z.number()]).optional(),
+    referenceCode: z.union([z.string(), z.number()]).optional(),
+    id: z.union([z.string(), z.number()]).optional(),
+    transferAmount: z.coerce.number().positive("Số tiền chuyển khoản phải > 0.").optional(),
+    amount: z.coerce.number().positive("Số tiền chuyển khoản phải > 0.").optional(),
+    transferContent: z.string().optional(),
+    content: z.string().optional(),
+    description: z.string().optional(),
+  })
+  .passthrough();
 
 export async function GET(request: NextRequest): Promise<Response> {
   try {
@@ -40,25 +57,20 @@ export async function POST(request: NextRequest): Promise<Response> {
       }
     }
 
-    const body = await request.json().catch(() => ({}));
-    const provider =
-      typeof body?.provider === "string"
-        ? body.provider
-        : typeof body?.gateway === "string"
-          ? body.gateway
-          : "sepay";
+    const body = await parseJsonBody(request, BankWebhookSchema, "Payload webhook ngân hàng không hợp lệ.");
+    const provider = body.provider || body.gateway || "sepay";
     const transactionRef = String(
-      body?.transactionRef ?? body?.referenceCode ?? body?.id ?? "",
+      body.transactionRef ?? body.referenceCode ?? body.id ?? "",
     );
-    const transferAmount = Number(body?.transferAmount ?? body?.amount ?? 0);
-    const transferContent = String(body?.transferContent ?? body?.content ?? body?.description ?? "");
+    const transferAmount = Number(body.transferAmount ?? body.amount ?? 0);
+    const transferContent = body.transferContent ?? body.content ?? body.description ?? "";
 
     const result = await reconcileBankWebhook({
       provider,
       transactionRef,
       transferAmount,
       transferContent,
-      rawPayload: typeof body === "object" && body !== null ? (body as Record<string, unknown>) : undefined,
+      rawPayload: body as Record<string, unknown>,
     });
 
     return successResponse(result);

@@ -1,10 +1,22 @@
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import {
   generateRentalTaxReport,
   upsertTaxConfig,
 } from "../../../../modules/finance/tax-report.service";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { parseJsonBody } from "../../../../utils/validation";
+
+const TaxConfigUpdateSchema = z.object({
+  taxYear: z.number().int().min(2020).max(2050).optional(),
+  annualThresholdVnd: z.number().min(0).optional(),
+  vatRatePercent: z.number().min(0).max(100).optional(),
+  pitRatePercent: z.number().min(0).max(100).optional(),
+  warningRatioPercent: z.number().int().min(1).max(100).optional(),
+  declarationFormCode: z.string().trim().min(1).max(32).optional(),
+  policyNote: z.string().nullable().optional(),
+});
 
 export async function GET(request: NextRequest): Promise<Response> {
   try {
@@ -31,21 +43,15 @@ export async function GET(request: NextRequest): Promise<Response> {
 export async function PUT(request: NextRequest): Promise<Response> {
   try {
     const ctx = await requireAuthContext(request);
-    const body = await request.json().catch(() => ({}));
+    const body = await parseJsonBody(request, TaxConfigUpdateSchema, "Cấu hình thuế không hợp lệ.");
     const config = await upsertTaxConfig(ctx.userId, ctx.role, {
-      taxYear: typeof body?.taxYear === "number" ? body.taxYear : new Date().getFullYear(),
-      annualThresholdVnd:
-        typeof body?.annualThresholdVnd === "number" ? body.annualThresholdVnd : undefined,
-      vatRatePercent: typeof body?.vatRatePercent === "number" ? body.vatRatePercent : undefined,
-      pitRatePercent: typeof body?.pitRatePercent === "number" ? body.pitRatePercent : undefined,
-      warningRatioPercent:
-        typeof body?.warningRatioPercent === "number" ? body.warningRatioPercent : undefined,
-      declarationFormCode:
-        typeof body?.declarationFormCode === "string" ? body.declarationFormCode : undefined,
-      policyNote:
-        typeof body?.policyNote === "string" || body?.policyNote === null
-          ? body.policyNote
-          : undefined,
+      taxYear: body.taxYear ?? new Date().getFullYear(),
+      annualThresholdVnd: body.annualThresholdVnd,
+      vatRatePercent: body.vatRatePercent,
+      pitRatePercent: body.pitRatePercent,
+      warningRatioPercent: body.warningRatioPercent,
+      declarationFormCode: body.declarationFormCode,
+      policyNote: body.policyNote,
     });
     return successResponse(config);
   } catch (error) {
