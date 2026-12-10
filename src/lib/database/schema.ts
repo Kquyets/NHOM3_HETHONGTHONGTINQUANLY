@@ -614,3 +614,49 @@ export const rentalApplications = pgTable(
   ],
 );
 
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emailEnabled: boolean("email_enabled").default(true).notNull(),
+    zaloEnabled: boolean("zalo_enabled").default(false).notNull(),
+    inAppEnabled: boolean("in_app_enabled").default(true).notNull(),
+    zaloPhone: text("zalo_phone"),
+    overdueDaysThreshold: integer("overdue_days_threshold").default(3).notNull(),
+    contractExpiryDaysThreshold: integer("contract_expiry_days_threshold").default(30).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("notification_preferences_user_id_unique").on(table.userId),
+  ],
+);
+
+export const reminderLogs = pgTable(
+  "reminder_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    recipientUserId: uuid("recipient_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    recipientContact: text("recipient_contact").notNull(),
+    reminderType: text("reminder_type").notNull(),
+    channel: text("channel").notNull(),
+    targetId: uuid("target_id").notNull(),
+    status: text("status").notNull(),
+    messagePreview: text("message_preview").notNull(),
+    errorMessage: text("error_message"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("reminder_logs_owner_created_idx").on(table.ownerId, table.createdAt),
+    index("reminder_logs_target_type_idx").on(table.targetId, table.reminderType),
+  ],
+);
+
