@@ -93,6 +93,15 @@ export async function upsertNotificationChannelPreferences(
   userId: string,
   input: Partial<Omit<NotificationPreferenceDto, "userId">>,
 ): Promise<NotificationPreferenceDto> {
+  if (
+    input.zaloPhone !== undefined &&
+    input.zaloPhone !== null &&
+    input.zaloPhone.trim() &&
+    input.zaloPhone.replace(/[^0-9+]/g, "").length < 9
+  ) {
+    throw new AppError("VALIDATION_ERROR", "Số điện thoại Zalo ZNS không hợp lệ.", []);
+  }
+
   const db = getDatabase();
   const existing = await getNotificationChannelPreferences(userId);
   const next = {
