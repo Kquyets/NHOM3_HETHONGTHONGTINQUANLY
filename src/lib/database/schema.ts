@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -657,6 +658,54 @@ export const reminderLogs = pgTable(
   (table) => [
     index("reminder_logs_owner_created_idx").on(table.ownerId, table.createdAt),
     index("reminder_logs_target_type_idx").on(table.targetId, table.reminderType),
+  ],
+);
+
+export const aiActionDrafts = pgTable(
+  "ai_action_drafts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    userRole: text("user_role").notNull(),
+    actionType: text("action_type").notNull(),
+    prompt: text("prompt").notNull(),
+    previewSummary: text("preview_summary").notNull(),
+    previewPayload: jsonb("preview_payload").notNull(),
+    status: text("status").default("pending_approval").notNull(),
+    executionResult: jsonb("execution_result"),
+    approvedByUserId: uuid("approved_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("ai_action_drafts_user_status_idx").on(table.userId, table.status),
+    index("ai_action_drafts_created_idx").on(table.createdAt),
+  ],
+);
+
+export const aiActionLogs = pgTable(
+  "ai_action_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    draftId: uuid("draft_id").references(() => aiActionDrafts.id, {
+      onDelete: "set null",
+    }),
+    actorUserId: uuid("actor_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    actionType: text("action_type").notNull(),
+    event: text("event").notNull(),
+    detail: text("detail").notNull(),
+    metadata: jsonb("metadata"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("ai_action_logs_actor_created_idx").on(table.actorUserId, table.createdAt),
+    index("ai_action_logs_draft_idx").on(table.draftId),
   ],
 );
 
