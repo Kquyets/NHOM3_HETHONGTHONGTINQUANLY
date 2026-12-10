@@ -39,8 +39,19 @@ export function AiAuditModal({ onClose }: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ai-audit-modal-title"
       style={{
         position: "fixed",
         inset: 0,
@@ -61,11 +72,17 @@ export function AiAuditModal({ onClose }: Props) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <ClockCounterClockwise size={20} style={{ color: "var(--color-primary)" }} />
-            <h2 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700 }}>
+            <h2 id="ai-audit-modal-title" style={{ margin: 0, fontSize: "1.05rem", fontWeight: 700 }}>
               Nhật ký hành động AI Agent
             </h2>
           </div>
-          <button type="button" className="btn-secondary" onClick={onClose} style={{ padding: "6px 10px" }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            aria-label="Đóng nhật ký AI Agent"
+            onClick={onClose}
+            style={{ padding: "6px 10px" }}
+          >
             <X size={16} />
           </button>
         </div>
