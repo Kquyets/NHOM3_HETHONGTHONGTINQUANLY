@@ -4,6 +4,7 @@ export type AppErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "RATE_LIMITED"
   | "BUSINESS_RULE_ERROR"
   | "DATABASE_ERROR"
   | "INTERNAL_SERVER_ERROR";

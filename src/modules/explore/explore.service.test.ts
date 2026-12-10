@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
+import sitemap from "../../app/sitemap";
 import { DEMO_EXPLORE_LISTINGS } from "./explore-demo-data";
+import { buildListingOpenGraphMetadata } from "./explore-seo";
 import {
+  buildExploreWhereConditions,
   filterInMemoryListings,
   getPublicListingDetail,
   searchPublicListings,
 } from "./explore.service";
+import {
+  createViewingAppointment,
+  listViewingAppointments,
+  updateViewingAppointmentStatus,
+} from "./viewing-appointments.service";
 
 describe("explore service - public listings", () => {
   it("returns all listings when empty filter is passed", () => {
@@ -127,5 +135,67 @@ describe("explore service - public listings", () => {
     const res = await searchPublicListings({ city: "Hà Nội" });
     expect(res).toBeDefined();
     expect(res.items.length).toBeGreaterThan(0);
+  });
+
+  it("constructs indexed SQL WHERE conditions for Explore filtering", () => {
+    const conditions = buildExploreWhereConditions({
+      city: "Hà Nội",
+      district: "Cầu Giấy",
+      priceBand: "3-5m",
+      furnishing: "full",
+      amenities: ["dieu_hoa"],
+      search: "ban công",
+    });
+    // base(isPublicListed, isArchived) + city + district + price(gte,lt) + furnishing + amenities + search
+    expect(conditions.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("generates Open Graph preview metadata with image and price for shared links", () => {
+    const sample = DEMO_EXPLORE_LISTINGS[0];
+    const meta = buildListingOpenGraphMetadata(sample, "https://hmanagers.vn");
+
+    expect(meta.title).toContain(sample.listingTitle);
+    expect(meta.openGraph?.url).toBe(`https://hmanagers.vn/explore/${sample.id}`);
+    const ogImages = meta.openGraph?.images as Array<{ url: string }>;
+    expect(ogImages[0].url).toBe(sample.imageUrls[0]);
+    expect(meta.other?.["product:price:amount"]).toBe(String(sample.monthlyRent));
+    expect(meta.other?.["product:price:currency"]).toBe("VND");
+  });
+
+  it("generates dynamic sitemap including /explore and public room URLs", async () => {
+    const entries = await sitemap();
+    const urls = entries.map((e) => e.url);
+    expect(urls.some((u) => u.endsWith("/explore"))).toBe(true);
+    expect(urls.some((u) => u.includes(`/explore/${DEMO_EXPLORE_LISTINGS[0].id}`))).toBe(true);
+  });
+
+  it("creates viewing appointment cleanly and rejects invalid phone/date", async () => {
+    await expect(
+      createViewingAppointment({
+        roomId: DEMO_EXPLORE_LISTINGS[0].id,
+        applicantName: "Lê Minh",
+        applicantPhone: "123",
+        preferredDate: "2026-12-20T14:00",
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+
+    const appt = await createViewingAppointment({
+      roomId: DEMO_EXPLORE_LISTINGS[0].id,
+      applicantName: "Lê Minh",
+      applicantPhone: "0912345678",
+      preferredDate: "2026-12-20T14:00",
+      notes: "Xem chiều thứ 7",
+    });
+    expect(appt.applicantName).toBe("Lê Minh");
+    expect(appt.status).toBe("pending");
+  });
+
+  it("rejects tenant access to landlord viewing appointment listing and updates", async () => {
+    await expect(listViewingAppointments("t-1", "tenant")).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(
+      updateViewingAppointmentStatus("t-1", "tenant", "appt-1", "confirmed"),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

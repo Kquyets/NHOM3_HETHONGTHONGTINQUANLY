@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main, hoang]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit & Integration Tests
+        run: npm run test
+
+      - name: Verify UI file line limit (<= 600 lines)
+        run: npm run check:ui-lines
+
+      - name: Next.js Build
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nhom3
+          JWT_SECRET: ci-build-jwt-secret-minimum-32-chars-long-12345
+          JWT_REFRESH_SECRET: ci-build-refresh-secret-min-32-chars-long-12345
+        run: npm run build

@@ -9,3 +9,5 @@ coverage/
 *.log
 *.tsbuildinfo
 .serena/
+.DS_Store
+**/.DS_Store

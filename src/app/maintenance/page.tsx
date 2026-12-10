@@ -3,25 +3,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  Wrench,
-  Plus,
-  X,
-  CheckCircle,
-  Clock,
-  WarningCircle,
-  Lightning,
-  Drop,
-  WifiHigh,
-  Door,
-  ArrowsClockwise,
-  Check,
-} from "@phosphor-icons/react";
-
+import { Check, Plus, Wrench, X } from "@phosphor-icons/react";
 import { AppHeader } from "../../components/layout/app-header";
+import {
+  CATEGORY_CONFIG,
+  PRIORITY_CONFIG,
+  STATUS_CONFIG,
+} from "../../components/maintenance/maintenance-config";
+import { MaintenanceCreatePanel } from "../../components/maintenance/maintenance-create-panel";
+import { MaintenanceResolveModal } from "../../components/maintenance/maintenance-resolve-modal";
 import { apiClient } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
-import { money, formatPhoneNumber } from "../../utils/format";
+import { formatPhoneNumber, money } from "../../utils/format";
 import type {
   MaintenanceCategory,
   MaintenancePriority,
@@ -30,29 +23,6 @@ import type {
 } from "../../modules/maintenance/maintenance.service";
 import type { PropertyRow } from "../../modules/properties/property.service";
 import type { RoomRow } from "../../modules/rooms/room.service";
-
-const CATEGORY_CONFIG: Record<MaintenanceCategory, { label: string; Icon: React.ElementType; color: string }> = {
-  electrical: { label: "Điện sinh hoạt", Icon: Lightning,   color: "#eab308" },
-  plumbing:   { label: "Nước & Vệ sinh", Icon: Drop,        color: "#06b6d4" },
-  appliance:  { label: "Thiết bị điện tử",Icon: Wrench,     color: "#f97316" },
-  internet:   { label: "Mạng WiFi",      Icon: WifiHigh,    color: "#8b5cf6" },
-  structural: { label: "Cửa, tường, nhà",Icon: Door,        color: "#64748b" },
-  other:      { label: "Khác",           Icon: Wrench,      color: "#94a3b8" },
-};
-
-const PRIORITY_CONFIG: Record<MaintenancePriority, { label: string; badgeCls: string }> = {
-  urgent: { label: "Khẩn cấp",  badgeCls: "badge" },
-  high:   { label: "Ưu tiên cao",badgeCls: "badge maintenance" },
-  medium: { label: "Trung bình", badgeCls: "badge" },
-  low:    { label: "Thấp",       badgeCls: "badge" },
-};
-
-const STATUS_CONFIG: Record<MaintenanceStatus, { label: string; cls: string; Icon: React.ElementType }> = {
-  pending:     { label: "Chờ tiếp nhận", cls: "badge maintenance", Icon: Clock },
-  in_progress: { label: "Đang xử lý",    cls: "badge",             Icon: ArrowsClockwise },
-  resolved:    { label: "Đã giải quyết", cls: "badge ready",       Icon: CheckCircle },
-  cancelled:   { label: "Đã hủy",        cls: "badge",             Icon: WarningCircle },
-};
 
 export default function MaintenancePage() {
   const { user, isLoading: authLoading } = useAuth();
@@ -66,7 +36,6 @@ export default function MaintenancePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Create request state
   const [showCreate, setShowCreate] = useState(false);
   const [submittingCreate, setSubmittingCreate] = useState(false);
   const [cPropertyId, setCPropertyId] = useState("");
@@ -76,15 +45,7 @@ export default function MaintenancePage() {
   const [cPriority, setCPriority] = useState<MaintenancePriority>("medium");
   const [cDescription, setCDescription] = useState("");
   const [cPhotoUrl, setCPhotoUrl] = useState("");
-
-  // Resolve modal state
   const [resolvingRequest, setResolvingRequest] = useState<MaintenanceRow | null>(null);
-  const [resNotes, setResNotes] = useState("");
-  const [resCost, setResCost] = useState("");
-  const [resPayer, setResPayer] = useState("owner");
-  const [resContractorName, setResContractorName] = useState("");
-  const [resContractorPhone, setResContractorPhone] = useState("");
-  const [submittingResolve, setSubmittingResolve] = useState(false);
 
   const loadRequests = useCallback(async () => {
     try {
@@ -127,8 +88,14 @@ export default function MaintenancePage() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) { router.replace("/login"); return; }
-    if (user.role === "tenant") { router.replace("/"); return; }
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+    if (user.role === "tenant") {
+      router.replace("/");
+      return;
+    }
     void loadProperties();
     void loadRequests();
   }, [user, authLoading, router, loadProperties, loadRequests]);
@@ -150,7 +117,6 @@ export default function MaintenancePage() {
           photoUrl: cPhotoUrl.trim() || undefined,
         }),
       });
-
       setShowCreate(false);
       setCTitle("");
       setCDescription("");
@@ -188,30 +154,26 @@ export default function MaintenancePage() {
       });
       await loadRequests();
       setResolvingRequest(null);
-      setResNotes("");
-      setResCost("");
-      setResPayer("owner");
-      setResContractorName("");
-      setResContractorPhone("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Cập nhật trạng thái sự cố thất bại.");
     }
   };
 
-  const filteredRequests = requests.filter((r) => {
-    return filterStatus === "all" || r.status === filterStatus;
-  });
+  const filteredRequests = requests.filter(
+    (r) => filterStatus === "all" || r.status === filterStatus,
+  );
 
   return (
     <div className="app-shell">
       <AppHeader />
 
       <main className="main-container">
-        {/* Page Title Row */}
         <div className="page-title-row">
           <div>
             <h1 className="page-title">Quản lý Sự cố &amp; Sửa chữa</h1>
-            <p className="page-desc">Theo dõi báo hỏng hóc, sửa chữa điện nước, thiết bị từ khách thuê.</p>
+            <p className="page-desc">
+              Theo dõi báo hỏng hóc, sửa chữa điện nước, thiết bị từ khách thuê.
+            </p>
           </div>
           <button
             type="button"
@@ -223,155 +185,50 @@ export default function MaintenancePage() {
           </button>
         </div>
 
-        {/* Error Alert */}
         <AnimatePresence>
           {error && (
-            <motion.div className="alert-error" role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ marginBottom: "var(--space-2)" }}>
+            <motion.div
+              className="alert-error"
+              role="alert"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              style={{ marginBottom: "var(--space-2)" }}
+            >
               {error}
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Create Issue Panel */}
         <AnimatePresence>
           {showCreate && (
-            <motion.div
-              className="panel"
-              initial={{ opacity: 0, y: -16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              style={{ marginBottom: "var(--space-3)" }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-2)" }}>
-                <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 600 }}>Tạo phiếu yêu cầu sửa chữa</h2>
-                <button type="button" className="btn-ghost" style={{ padding: "5px 10px" }} onClick={() => setShowCreate(false)}>
-                  <X size={14} />
-                </button>
-              </div>
-
-              <form onSubmit={handleCreateRequest}>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label htmlFor="mnt-prop">Nhà trọ *</label>
-                    <select
-                      id="mnt-prop"
-                      className="form-control"
-                      value={cPropertyId}
-                      onChange={(e) => {
-                        setCPropertyId(e.target.value);
-                        void loadRoomsForProperty(e.target.value);
-                      }}
-                      required
-                    >
-                      <option value="">-- Chọn nhà trọ --</option>
-                      {properties.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label htmlFor="mnt-room">Phòng xảy ra sự cố *</label>
-                    <select
-                      id="mnt-room"
-                      className="form-control"
-                      value={cRoomId}
-                      onChange={(e) => setCRoomId(e.target.value)}
-                      required
-                      disabled={!cPropertyId}
-                    >
-                      <option value="">-- Chọn phòng --</option>
-                      {rooms.map((r) => (
-                        <option key={r.id} value={r.id}>Phòng {r.roomNumber}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label htmlFor="mnt-title">Tiêu đề sự cố *</label>
-                    <input
-                      id="mnt-title"
-                      type="text"
-                      className="form-control"
-                      placeholder="VD: Rò rỉ vòi sen, Hỏng aptomat..."
-                      value={cTitle}
-                      onChange={(e) => setCTitle(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label htmlFor="mnt-cat">Phân loại</label>
-                    <select
-                      id="mnt-cat"
-                      className="form-control"
-                      value={cCategory}
-                      onChange={(e) => setCCategory(e.target.value as MaintenanceCategory)}
-                    >
-                      <option value="plumbing">Nước &amp; Vệ sinh</option>
-                      <option value="electrical">Điện sinh hoạt</option>
-                      <option value="appliance">Thiết bị gia dụng</option>
-                      <option value="internet">Mạng WiFi</option>
-                      <option value="structural">Cửa / Tường / Nhà</option>
-                      <option value="other">Khác</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label htmlFor="mnt-prio">Mức ưu tiên</label>
-                    <select
-                      id="mnt-prio"
-                      className="form-control"
-                      value={cPriority}
-                      onChange={(e) => setCPriority(e.target.value as MaintenancePriority)}
-                    >
-                      <option value="low">Thấp</option>
-                      <option value="medium">Trung bình</option>
-                      <option value="high">Ưu tiên cao</option>
-                      <option value="urgent">Khẩn cấp</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="form-group" style={{ marginBottom: "var(--space-2)" }}>
-                  <label htmlFor="mnt-desc">Mô tả chi tiết sự cố *</label>
-                  <textarea
-                    id="mnt-desc"
-                    className="form-control"
-                    rows={3}
-                    placeholder="Mô tả cụ thể vị trí, hiện tượng hỏng hóc..."
-                    value={cDescription}
-                    onChange={(e) => setCDescription(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="form-group" style={{ marginBottom: "var(--space-2)" }}>
-                  <label htmlFor="mnt-photo">Link ảnh hiện trường / sự cố (nếu có)</label>
-                  <input
-                    id="mnt-photo"
-                    type="url"
-                    className="form-control"
-                    placeholder="https://images.unsplash.com/... hoặc link ảnh"
-                    value={cPhotoUrl}
-                    onChange={(e) => setCPhotoUrl(e.target.value)}
-                  />
-                </div>
-
-                <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-                  <button type="button" className="btn-ghost" onClick={() => setShowCreate(false)}>Hủy</button>
-                  <button type="submit" className="btn-primary" disabled={submittingCreate}>
-                    {submittingCreate ? "Đang gửi..." : "Tạo yêu cầu"}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
+            <MaintenanceCreatePanel
+              properties={properties}
+              rooms={rooms}
+              cPropertyId={cPropertyId}
+              cRoomId={cRoomId}
+              cTitle={cTitle}
+              cCategory={cCategory}
+              cPriority={cPriority}
+              cDescription={cDescription}
+              cPhotoUrl={cPhotoUrl}
+              submittingCreate={submittingCreate}
+              onPropertyChange={(pid) => {
+                setCPropertyId(pid);
+                void loadRoomsForProperty(pid);
+              }}
+              onRoomChange={setCRoomId}
+              onTitleChange={setCTitle}
+              onCategoryChange={setCCategory}
+              onPriorityChange={setCPriority}
+              onDescriptionChange={setCDescription}
+              onPhotoUrlChange={setCPhotoUrl}
+              onSubmit={handleCreateRequest}
+              onClose={() => setShowCreate(false)}
+            />
           )}
         </AnimatePresence>
 
-        {/* Filter Toolbar */}
         <div style={{ display: "flex", gap: 10, marginBottom: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
           {properties.length > 0 && (
             <select
@@ -382,7 +239,9 @@ export default function MaintenancePage() {
             >
               <option value="all">Tất cả nhà trọ</option>
               {properties.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
               ))}
             </select>
           )}
@@ -402,7 +261,6 @@ export default function MaintenancePage() {
           </div>
         </div>
 
-        {/* Requests Table */}
         {loading ? (
           <div className="card" style={{ padding: "var(--space-3)" }}>
             <div className="skeleton" style={{ height: 40, marginBottom: 12 }} />
@@ -411,8 +269,12 @@ export default function MaintenancePage() {
         ) : filteredRequests.length === 0 ? (
           <div className="card">
             <div className="empty-state">
-              <div className="empty-icon"><Wrench size={28} /></div>
-              <p className="text-muted" style={{ margin: 0 }}>Không có sự cố nào cần xử lý.</p>
+              <div className="empty-icon">
+                <Wrench size={28} />
+              </div>
+              <p className="text-muted" style={{ margin: 0 }}>
+                Không có sự cố nào cần xử lý.
+              </p>
             </div>
           </div>
         ) : (
@@ -445,7 +307,17 @@ export default function MaintenancePage() {
                             </div>
                             <div>
                               <strong style={{ fontSize: "var(--text-sm)" }}>{req.title}</strong>
-                              <p className="text-muted" style={{ margin: "2px 0 0", fontSize: "var(--text-xs)", maxWidth: 300, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <p
+                                className="text-muted"
+                                style={{
+                                  margin: "2px 0 0",
+                                  fontSize: "var(--text-xs)",
+                                  maxWidth: 300,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
                                 {req.description}
                               </p>
                               {req.photoUrl && (
@@ -453,9 +325,15 @@ export default function MaintenancePage() {
                                   href={req.photoUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  style={{ fontSize: "11px", color: "var(--color-primary)", display: "inline-block", marginTop: 2, textDecoration: "underline" }}
+                                  style={{
+                                    fontSize: "11px",
+                                    color: "var(--color-primary)",
+                                    display: "inline-block",
+                                    marginTop: 2,
+                                    textDecoration: "underline",
+                                  }}
                                 >
-                                  📷 Xem ảnh sự cố
+                                  Xem ảnh sự cố
                                 </a>
                               )}
                               {req.resolutionNotes && (
@@ -469,7 +347,9 @@ export default function MaintenancePage() {
                         <td>
                           <div style={{ display: "flex", flexDirection: "column" }}>
                             <strong>Phòng {req.roomNumber}</strong>
-                            <span className="text-muted" style={{ fontSize: "var(--text-xs)" }}>{req.propertyName}</span>
+                            <span className="text-muted" style={{ fontSize: "var(--text-xs)" }}>
+                              {req.propertyName}
+                            </span>
                           </div>
                         </td>
                         <td>
@@ -479,23 +359,32 @@ export default function MaintenancePage() {
                           </div>
                         </td>
                         <td>
-                          <span className={prio.badgeCls} style={{ fontSize: "11px" }}>{prio.label}</span>
+                          <span className={prio.badgeCls} style={{ fontSize: "11px" }}>
+                            {prio.label}
+                          </span>
                         </td>
                         <td>
                           {req.cost && req.cost > 0 ? (
                             <div style={{ fontSize: "var(--text-xs)" }}>
                               <strong style={{ color: "var(--color-primary)" }}>{money.format(req.cost)}</strong>
                               <div className="text-muted" style={{ fontSize: "11px" }}>
-                                {req.payer === "owner" ? "Chủ trọ chịu" : req.payer === "tenant" ? "Khách thuê chịu" : "Trừ tiền cọc"}
+                                {req.payer === "owner"
+                                  ? "Chủ trọ chịu"
+                                  : req.payer === "tenant"
+                                    ? "Khách thuê chịu"
+                                    : "Trừ tiền cọc"}
                               </div>
                               {req.contractorName && (
                                 <div style={{ fontSize: "11px", color: "var(--color-fg-3)" }}>
-                                  Thợ: {req.contractorName} {req.contractorPhone ? `(${formatPhoneNumber(req.contractorPhone)})` : ""}
+                                  Thợ: {req.contractorName}{" "}
+                                  {req.contractorPhone ? `(${formatPhoneNumber(req.contractorPhone)})` : ""}
                                 </div>
                               )}
                             </div>
                           ) : (
-                            <span className="text-muted" style={{ fontSize: "var(--text-xs)" }}>Chưa ghi nhận</span>
+                            <span className="text-muted" style={{ fontSize: "var(--text-xs)" }}>
+                              Chưa ghi nhận
+                            </span>
                           )}
                         </td>
                         <td>
@@ -522,10 +411,7 @@ export default function MaintenancePage() {
                                 type="button"
                                 className="btn-primary"
                                 style={{ padding: "4px 8px", fontSize: "var(--text-xs)", display: "flex", alignItems: "center", gap: 4 }}
-                                onClick={() => {
-                                  setResolvingRequest(req);
-                                  setResNotes("");
-                                }}
+                                onClick={() => setResolvingRequest(req)}
                               >
                                 <Check size={12} weight="bold" /> Xong
                               </button>
@@ -553,218 +439,13 @@ export default function MaintenancePage() {
           </div>
         )}
 
-        {/* Resolve Modal */}
         <AnimatePresence>
           {resolvingRequest && (
-            <motion.div
-              style={{
-                position: "fixed",
-                inset: 0,
-                background: "rgba(0,0,0,0.55)",
-                backdropFilter: "blur(6px)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 100,
-                padding: 16,
-              }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setResolvingRequest(null)}
-            >
-              <motion.div
-                style={{
-                  width: "100%",
-                  maxWidth: 500,
-                  backgroundColor: "var(--color-bg-panel, #ffffff)",
-                  borderRadius: 16,
-                  boxShadow: "0 24px 48px rgba(0,0,0,0.18)",
-                  border: "1px solid var(--color-border)",
-                  overflow: "hidden",
-                }}
-                initial={{ scale: 0.95, y: 12 }}
-                animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.95, y: 12 }}
-                transition={{ duration: 0.2 }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Header */}
-                <div
-                  style={{
-                    padding: "18px 22px 16px",
-                    borderBottom: "1px solid var(--color-border)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <div
-                      style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: 10,
-                        background: "rgba(16, 185, 129, 0.12)",
-                        color: "#10b981",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Check size={20} weight="bold" />
-                    </div>
-                    <div>
-                      <h2 style={{ fontSize: 15, fontWeight: 700, margin: 0, lineHeight: 1.3 }}>
-                        Xác nhận hoàn thành xử lý sự cố
-                      </h2>
-                      <p style={{ fontSize: 12, color: "var(--color-fg-3)", margin: 0, marginTop: 2 }}>
-                        {resolvingRequest.title} · Phòng {resolvingRequest.roomNumber}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setResolvingRequest(null)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "var(--color-fg-3)",
-                      padding: 4,
-                      display: "flex",
-                      borderRadius: 6,
-                    }}
-                    aria-label="Đóng"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                {/* Body */}
-                <div style={{ padding: "20px 22px", display: "flex", flexDirection: "column", gap: 14 }}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label htmlFor="res-note" style={{ fontWeight: 600, fontSize: 13 }}>
-                      Ghi chú giải quyết
-                      <span style={{ fontWeight: 400, color: "var(--color-fg-3)", marginLeft: 4 }}>(sẽ hiển thị cho khách thuê)</span>
-                    </label>
-                    <textarea
-                      id="res-note"
-                      className="form-control"
-                      rows={3}
-                      style={{ marginTop: 6, resize: "vertical" }}
-                      placeholder="VD: Đã thay phao bồn nước mới, đã kiểm tra hoạt động ổn định..."
-                      value={resNotes}
-                      onChange={(e) => setResNotes(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label htmlFor="res-cost" style={{ fontWeight: 600, fontSize: 13 }}>Chi phí sửa chữa (VNĐ)</label>
-                      <input
-                        id="res-cost"
-                        type="number"
-                        min="0"
-                        step="10000"
-                        className="form-control"
-                        style={{ marginTop: 6 }}
-                        placeholder="VD: 250.000đ"
-                        value={resCost}
-                        onChange={(e) => setResCost(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label htmlFor="res-payer" style={{ fontWeight: 600, fontSize: 13 }}>Bên chi trả chi phí</label>
-                      <select
-                        id="res-payer"
-                        className="form-control"
-                        style={{ marginTop: 6 }}
-                        value={resPayer}
-                        onChange={(e) => setResPayer(e.target.value)}
-                      >
-                        <option value="owner">Chủ trọ chịu (Vận hành)</option>
-                        <option value="tenant">Khách thuê tự chịu</option>
-                        <option value="deposit_deduction">Khấu trừ tiền cọc</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label htmlFor="res-cname" style={{ fontWeight: 600, fontSize: 13 }}>Tên thợ / Nhà thầu</label>
-                      <input
-                        id="res-cname"
-                        type="text"
-                        className="form-control"
-                        style={{ marginTop: 6 }}
-                        placeholder="VD: Thợ điện Hùng"
-                        value={resContractorName}
-                        onChange={(e) => setResContractorName(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label htmlFor="res-cphone" style={{ fontWeight: 600, fontSize: 13 }}>Số điện thoại thợ</label>
-                      <input
-                        id="res-cphone"
-                        type="tel"
-                        className="form-control"
-                        style={{ marginTop: 6 }}
-                        placeholder="VD: 0912.345.678"
-                        value={resContractorPhone}
-                        onChange={(e) => setResContractorPhone(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div
-                  style={{
-                    padding: "14px 22px",
-                    borderTop: "1px solid var(--color-border)",
-                    display: "flex",
-                    gap: 10,
-                    justifyContent: "flex-end",
-                    background: "var(--color-bg-subtle, rgba(0,0,0,0.02))",
-                  }}
-                >
-                  <button type="button" className="btn-ghost" onClick={() => setResolvingRequest(null)}>
-                    Hủy
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ display: "flex", alignItems: "center", gap: 6 }}
-                    disabled={submittingResolve}
-                    onClick={async () => {
-                      setSubmittingResolve(true);
-                      await handleUpdateStatus(resolvingRequest.id, "resolved", {
-                        notes: resNotes,
-                        cost: resCost ? Number(resCost) : undefined,
-                        payer: resPayer,
-                        contractorName: resContractorName,
-                        contractorPhone: resContractorPhone,
-                      });
-                      setSubmittingResolve(false);
-                    }}
-                  >
-                    {submittingResolve ? (
-                      "Đang lưu..."
-                    ) : (
-                      <>
-                        <Check size={15} weight="bold" />
-                        Xác nhận đã sửa xong
-                      </>
-                    )}
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
+            <MaintenanceResolveModal
+              request={resolvingRequest}
+              onClose={() => setResolvingRequest(null)}
+              onConfirm={(reqId, opts) => handleUpdateStatus(reqId, "resolved", opts)}
+            />
           )}
         </AnimatePresence>
       </main>

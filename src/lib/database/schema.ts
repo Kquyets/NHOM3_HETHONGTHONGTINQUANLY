@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -212,6 +213,8 @@ export const rooms = pgTable(
     check("rooms_area_positive", sql`${table.areaM2} IS NULL OR ${table.areaM2} > 0`),
     index("rooms_property_id_idx").on(table.propertyId),
     index("rooms_public_listing_idx").on(table.isPublicListed, table.city, table.district),
+    index("rooms_public_rent_idx").on(table.isPublicListed, table.monthlyRent),
+    index("rooms_public_created_idx").on(table.isPublicListed, table.createdAt),
   ],
 );
 
@@ -234,6 +237,9 @@ export const contracts = pgTable(
     depositRefundAmount: integer("deposit_refund_amount"),
     liquidationNotes: text("liquidation_notes"),
     liquidatedAt: timestamp("liquidated_at", { withTimezone: true }),
+    version: integer("version").default(1).notNull(),
+    contentHash: text("content_hash"),
+    lastSignedAt: timestamp("last_signed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -464,6 +470,351 @@ export const notifications = pgTable(
   (table) => [
     index("notifications_user_id_idx").on(table.userId),
     index("notifications_user_is_read_idx").on(table.userId, table.isRead),
+  ],
+);
+
+export const contractSignatures = pgTable(
+  "contract_signatures",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    contractVersion: integer("contract_version").default(1).notNull(),
+    signerRole: text("signer_role").notNull(),
+    signerUserId: uuid("signer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    signerName: text("signer_name").notNull(),
+    signerContact: text("signer_contact").notNull(),
+    otpChannel: text("otp_channel").default("email").notNull(),
+    signatureDataUrl: text("signature_data_url").notNull(),
+    contractHash: text("contract_hash").notNull(),
+    otpVerified: boolean("otp_verified").default(true).notNull(),
+    ipAddress: text("ip_address").notNull(),
+    userAgent: text("user_agent"),
+    signedAt: timestamp("signed_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("contract_signatures_contract_role_version_unique").on(
+      table.contractId,
+      table.signerRole,
+      table.contractVersion,
+    ),
+    index("contract_signatures_contract_id_idx").on(table.contractId),
+  ],
+);
+
+export const contractSigningOtps = pgTable(
+  "contract_signing_otps",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    signerRole: text("signer_role").notNull(),
+    channel: text("channel").notNull(),
+    destination: text("destination").notNull(),
+    otpHash: text("otp_hash").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    ipAddress: text("ip_address").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("contract_signing_otps_lookup_idx").on(table.contractId, table.userId, table.signerRole),
+  ],
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("push_subscriptions_endpoint_unique").on(table.endpoint),
+    index("push_subscriptions_user_id_idx").on(table.userId),
+  ],
+);
+
+export const viewingAppointments = pgTable(
+  "viewing_appointments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    applicantName: text("applicant_name").notNull(),
+    applicantPhone: text("applicant_phone").notNull(),
+    applicantEmail: text("applicant_email"),
+    preferredDate: timestamp("preferred_date", { withTimezone: true }).notNull(),
+    notes: text("notes"),
+    status: text("status").default("pending").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("viewing_appointments_room_id_idx").on(table.roomId),
+    index("viewing_appointments_property_id_idx").on(table.propertyId),
+  ],
+);
+
+export const rentalApplications = pgTable(
+  "rental_applications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    roomId: uuid("room_id")
+      .notNull()
+      .references(() => rooms.id, { onDelete: "cascade" }),
+    propertyId: uuid("property_id")
+      .notNull()
+      .references(() => properties.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    fullName: text("full_name").notNull(),
+    phone: text("phone").notNull(),
+    email: text("email"),
+    nationalIdEncrypted: text("national_id_encrypted"),
+    birthDate: date("birth_date"),
+    permanentAddress: text("permanent_address"),
+    desiredMoveInDate: date("desired_move_in_date").notNull(),
+    desiredEndDate: date("desired_end_date"),
+    occupantsCount: integer("occupants_count").default(1).notNull(),
+    notes: text("notes"),
+    qrScanned: boolean("qr_scanned").default(false).notNull(),
+    status: text("status").default("pending").notNull(),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    rejectionReason: text("rejection_reason"),
+    convertedContractId: uuid("converted_contract_id").references(() => contracts.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("rental_applications_property_status_idx").on(table.propertyId, table.status),
+    index("rental_applications_room_id_idx").on(table.roomId),
+  ],
+);
+
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emailEnabled: boolean("email_enabled").default(true).notNull(),
+    zaloEnabled: boolean("zalo_enabled").default(false).notNull(),
+    inAppEnabled: boolean("in_app_enabled").default(true).notNull(),
+    zaloPhone: text("zalo_phone"),
+    overdueDaysThreshold: integer("overdue_days_threshold").default(3).notNull(),
+    contractExpiryDaysThreshold: integer("contract_expiry_days_threshold").default(30).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("notification_preferences_user_id_unique").on(table.userId),
+  ],
+);
+
+export const reminderLogs = pgTable(
+  "reminder_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    recipientUserId: uuid("recipient_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    recipientContact: text("recipient_contact").notNull(),
+    reminderType: text("reminder_type").notNull(),
+    channel: text("channel").notNull(),
+    targetId: uuid("target_id").notNull(),
+    status: text("status").notNull(),
+    messagePreview: text("message_preview").notNull(),
+    errorMessage: text("error_message"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("reminder_logs_owner_created_idx").on(table.ownerId, table.createdAt),
+    index("reminder_logs_target_type_idx").on(table.targetId, table.reminderType),
+  ],
+);
+
+export const aiActionDrafts = pgTable(
+  "ai_action_drafts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    userRole: text("user_role").notNull(),
+    actionType: text("action_type").notNull(),
+    prompt: text("prompt").notNull(),
+    previewSummary: text("preview_summary").notNull(),
+    previewPayload: jsonb("preview_payload").notNull(),
+    status: text("status").default("pending_approval").notNull(),
+    executionResult: jsonb("execution_result"),
+    approvedByUserId: uuid("approved_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("ai_action_drafts_user_status_idx").on(table.userId, table.status),
+    index("ai_action_drafts_created_idx").on(table.createdAt),
+  ],
+);
+
+export const aiActionLogs = pgTable(
+  "ai_action_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    draftId: uuid("draft_id").references(() => aiActionDrafts.id, {
+      onDelete: "set null",
+    }),
+    actorUserId: uuid("actor_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    actionType: text("action_type").notNull(),
+    event: text("event").notNull(),
+    detail: text("detail").notNull(),
+    metadata: jsonb("metadata"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("ai_action_logs_actor_created_idx").on(table.actorUserId, table.createdAt),
+    index("ai_action_logs_draft_idx").on(table.draftId),
+  ],
+);
+
+export const taxConfigs = pgTable(
+  "tax_configs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    taxYear: integer("tax_year").notNull(),
+    annualThresholdVnd: integer("annual_threshold_vnd").default(500000000).notNull(),
+    vatRatePercent: numeric("vat_rate_percent", { precision: 5, scale: 2 }).default("5.00").notNull(),
+    pitRatePercent: numeric("pit_rate_percent", { precision: 5, scale: 2 }).default("5.00").notNull(),
+    warningRatioPercent: integer("warning_ratio_percent").default(85).notNull(),
+    declarationFormCode: text("declaration_form_code").default("01/BĐS").notNull(),
+    policyNote: text("policy_note"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("tax_configs_owner_year_unique").on(table.ownerId, table.taxYear),
+  ],
+);
+
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    propertyId: uuid("property_id").references(() => properties.id, {
+      onDelete: "set null",
+    }),
+    entryDate: timestamp("entry_date", { withTimezone: true }).defaultNow().notNull(),
+    entryType: text("entry_type").notNull(),
+    referenceId: text("reference_id"),
+    description: text("description").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("ledger_entries_owner_date_idx").on(table.ownerId, table.entryDate),
+    index("ledger_entries_reference_idx").on(table.entryType, table.referenceId),
+  ],
+);
+
+export const ledgerLines = pgTable(
+  "ledger_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => ledgerEntries.id, { onDelete: "cascade" }),
+    accountCode: text("account_code").notNull(),
+    accountName: text("account_name").notNull(),
+    debit: integer("debit").default(0).notNull(),
+    credit: integer("credit").default(0).notNull(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("ledger_lines_entry_idx").on(table.entryId),
+    index("ledger_lines_account_idx").on(table.accountCode),
+    check(
+      "ledger_lines_amounts_valid",
+      sql`${table.debit} >= 0 AND ${table.credit} >= 0 AND (${table.debit} > 0 OR ${table.credit} > 0)`,
+    ),
+  ],
+);
+
+export const bankWebhookLogs = pgTable(
+  "bank_webhook_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    provider: text("provider").notNull(),
+    transactionRef: text("transaction_ref").notNull(),
+    transferAmount: integer("transfer_amount").notNull(),
+    transferContent: text("transfer_content").notNull(),
+    matchedInvoiceId: uuid("matched_invoice_id").references(() => invoices.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").notNull(),
+    rawPayload: jsonb("raw_payload"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("bank_webhook_logs_provider_ref_unique").on(table.provider, table.transactionRef),
+  ],
+);
+
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    keyPrefix: text("key_prefix").notNull(),
+    keyHash: text("key_hash").notNull(),
+    scopes: text("scopes").array().notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("api_keys_hash_unique").on(table.keyHash),
+    index("api_keys_owner_created_idx").on(table.ownerId, table.createdAt),
   ],
 );
 

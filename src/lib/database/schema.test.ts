@@ -164,6 +164,9 @@ describe("core database schema", () => {
       "deposit_refund_amount",
       "liquidation_notes",
       "liquidated_at",
+      "version",
+      "content_hash",
+      "last_signed_at",
       "created_at",
       "updated_at",
     ]);

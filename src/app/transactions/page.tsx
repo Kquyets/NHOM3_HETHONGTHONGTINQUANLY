@@ -12,6 +12,8 @@ import {
 } from "@phosphor-icons/react";
 
 import { AppHeader } from "../../components/layout/app-header";
+import { AccountingLedgerPanel } from "../../components/transactions/accounting-ledger-panel";
+import { TaxReportPanel } from "../../components/transactions/tax-report-panel";
 import { useAuth } from "../../lib/auth-context";
 import { apiClient } from "../../lib/api-client";
 
@@ -58,6 +60,7 @@ export default function TransactionsPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Filters
+  const [activeTab, setActiveTab] = useState<"cashbook" | "accounting" | "tax">("cashbook");
   const [activePropertyId, setActivePropertyId] = useState("all");
   const [activeType, setActiveType] = useState<"all" | "income" | "expense">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -136,12 +139,45 @@ export default function TransactionsPage() {
           transition={{ duration: 0.3 }}
         >
           <div>
-            <h1 className="page-title">Sổ quỹ Giao dịch</h1>
+            <h1 className="page-title">Sổ quỹ Giao dịch &amp; Tài chính</h1>
             <p className="page-desc">
-              Nhật ký dòng tiền thực tế — tổng hợp doanh thu thu từ khách thuê và các khoản chi phí vận hành, sửa chữa.
+              Nhật ký dòng tiền thực tế, tổng hợp kê khai thuế cho thuê nhà 01/BĐS và đối chiếu tài chính.
             </p>
           </div>
+          <div style={{ display: "inline-flex", gap: 6, padding: 4, borderRadius: 10, background: "var(--color-surface-subtle)", border: "1px solid var(--color-border-soft)" }}>
+            <button
+              type="button"
+              className={activeTab === "cashbook" ? "btn-primary" : "btn-secondary"}
+              onClick={() => setActiveTab("cashbook")}
+              style={{ padding: "6px 14px", fontSize: "0.85rem" }}
+            >
+              Sổ thu chi
+            </button>
+            <button
+              type="button"
+              className={activeTab === "accounting" ? "btn-primary" : "btn-secondary"}
+              onClick={() => setActiveTab("accounting")}
+              style={{ padding: "6px 14px", fontSize: "0.85rem" }}
+            >
+              Kế toán &amp; Công nợ
+            </button>
+            <button
+              type="button"
+              className={activeTab === "tax" ? "btn-primary" : "btn-secondary"}
+              onClick={() => setActiveTab("tax")}
+              style={{ padding: "6px 14px", fontSize: "0.85rem" }}
+            >
+              Kê khai thuế 01/BĐS
+            </button>
+          </div>
         </motion.div>
+
+        {activeTab === "tax" ? (
+          <TaxReportPanel properties={properties} />
+        ) : activeTab === "accounting" ? (
+          <AccountingLedgerPanel />
+        ) : (
+          <>
 
         {/* Error Notification */}
         <AnimatePresence>
@@ -522,6 +558,8 @@ export default function TransactionsPage() {
               </table>
             </div>
           </div>
+        )}
+          </>
         )}
       </main>
     </div>

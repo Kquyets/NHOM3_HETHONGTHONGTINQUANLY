@@ -421,3 +421,78 @@ export async function deleteRoom(
       .where(and(eq(rooms.id, roomId), eq(rooms.propertyId, propertyId)));
   }
 }
+
+async function findRoomPropertyId(roomId: string): Promise<string> {
+  const db = getDatabase();
+  const [row] = await db
+    .select({ id: rooms.id, propertyId: rooms.propertyId })
+    .from(rooms)
+    .where(eq(rooms.id, roomId))
+    .limit(1);
+
+  if (!row) throw new AppError("NOT_FOUND", "Room not found.", []);
+  return row.propertyId;
+}
+
+export async function getRoomById(
+  userId: string,
+  role: string,
+  roomId: string,
+): Promise<RoomRow> {
+  const propertyId = await findRoomPropertyId(roomId);
+  await assertPropertyAccess(userId, role, propertyId);
+
+  const db = getDatabase();
+  const [row] = await db
+    .select({
+      id: rooms.id,
+      propertyId: rooms.propertyId,
+      roomNumber: rooms.roomNumber,
+      areaM2: rooms.areaM2,
+      monthlyRent: rooms.monthlyRent,
+      status: rooms.status,
+      floor: rooms.floor,
+      maxOccupants: rooms.maxOccupants,
+      isArchived: rooms.isArchived,
+      furnitureList: rooms.furnitureList,
+      isPublicListed: rooms.isPublicListed,
+      listingTitle: rooms.listingTitle,
+      listingDescription: rooms.listingDescription,
+      city: rooms.city,
+      district: rooms.district,
+      ward: rooms.ward,
+      address: rooms.address,
+      furnishing: rooms.furnishing,
+      amenities: rooms.amenities,
+      imageUrls: rooms.imageUrls,
+      contactPhone: rooms.contactPhone,
+      contactZalo: rooms.contactZalo,
+      createdAt: rooms.createdAt,
+      updatedAt: rooms.updatedAt,
+    })
+    .from(rooms)
+    .where(eq(rooms.id, roomId))
+    .limit(1);
+
+  if (!row) throw new AppError("NOT_FOUND", "Room not found.", []);
+  return row;
+}
+
+export async function updateRoomById(
+  userId: string,
+  role: string,
+  roomId: string,
+  input: UpdateRoomInput,
+): Promise<RoomRow> {
+  const propertyId = await findRoomPropertyId(roomId);
+  return updateRoom(userId, role, propertyId, roomId, input);
+}
+
+export async function deleteRoomById(
+  userId: string,
+  role: string,
+  roomId: string,
+): Promise<void> {
+  const propertyId = await findRoomPropertyId(roomId);
+  return deleteRoom(userId, role, propertyId, roomId);
+}

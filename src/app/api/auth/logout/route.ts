@@ -1,18 +1,23 @@
 import { type NextRequest } from "next/server";
+import { buildJsonClearingRefreshCookie, readRefreshCookie } from "../../../../lib/auth/cookies";
 import { logout } from "../../../../modules/auth/auth.service";
-import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { errorResponse } from "../../../../utils/api-response";
 
 // POST /api/auth/logout
-// Body: { refreshToken: string }
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    const body = await request.json().catch(() => null);
-    const refreshToken = typeof body?.refreshToken === "string" ? body.refreshToken : "";
+    let refreshToken = readRefreshCookie(request);
+    if (!refreshToken) {
+      const body = await request.json().catch(() => null);
+      if (typeof body?.refreshToken === "string") {
+        refreshToken = body.refreshToken;
+      }
+    }
 
-    // Best-effort revocation — always return 200 to prevent enumeration
+    // Best-effort revocation — always return 200 and clear cookie
     await logout(refreshToken);
 
-    return successResponse({ message: "Logged out successfully." });
+    return buildJsonClearingRefreshCookie({ message: "Logged out successfully." }, 200);
   } catch (error) {
     return errorResponse(error);
   }

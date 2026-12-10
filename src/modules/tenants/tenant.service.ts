@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { encryptPii, maskNationalId } from "../../lib/crypto/pii";
 import { getDatabase } from "../../lib/database/client";
 import { contracts, contractTenants, properties, propertyMembers, rooms, tenants, users } from "../../lib/database/schema";
 import { AppError } from "../../errors/app-error";
@@ -90,7 +91,7 @@ export async function listTenants(userId: string, role: string): Promise<TenantR
   const db = getDatabase();
 
   if (role === "owner") {
-    return db
+    const rows = await db
       .selectDistinct(SELECT_COLUMNS)
       .from(tenants)
       .leftJoin(contractTenants, eq(contractTenants.tenantId, tenants.id))
@@ -109,9 +110,10 @@ export async function listTenants(userId: string, role: string): Promise<TenantR
         ),
       )
       .orderBy(asc(tenants.fullName));
+    return rows.map((r) => ({ ...r, nationalId: maskNationalId(r.nationalId) }));
   }
 
-  return db
+  const rows = await db
     .selectDistinct(SELECT_COLUMNS)
     .from(tenants)
     .leftJoin(contractTenants, eq(contractTenants.tenantId, tenants.id))
@@ -138,6 +140,7 @@ export async function listTenants(userId: string, role: string): Promise<TenantR
       ),
     )
     .orderBy(asc(tenants.fullName));
+  return rows.map((r) => ({ ...r, nationalId: maskNationalId(r.nationalId) }));
 }
 
 /**
@@ -202,7 +205,7 @@ export async function getTenant(
     userId: first.userId,
     fullName: first.fullName,
     phone: first.phone,
-    nationalId: first.nationalId,
+    nationalId: maskNationalId(first.nationalId),
     birthDate: first.birthDate,
     hometown: first.hometown,
     vehicleNumber: first.vehicleNumber,
@@ -255,7 +258,7 @@ export async function createTenant(
       birthDate: input.birthDate ?? null,
       userId: resolvedUserId,
       createdByUserId: userId,
-      nationalIdEncrypted: input.nationalId?.trim() ?? null,
+      nationalIdEncrypted: encryptPii(input.nationalId),
       hometown: input.hometown?.trim() ?? null,
       vehicleNumber: input.vehicleNumber?.trim() ?? null,
       emergencyContactName: input.emergencyContactName?.trim() ?? null,
@@ -267,7 +270,7 @@ export async function createTenant(
     .returning(SELECT_COLUMNS);
 
   if (!row) throw new AppError("DATABASE_ERROR", "Không thể tạo khách thuê.");
-  return row;
+  return { ...row, nationalId: maskNationalId(row.nationalId) };
 }
 
 /**
@@ -331,7 +334,12 @@ export async function updateTenant(
   }
 
   if (input.nationalId !== undefined) {
-    updates.nationalIdEncrypted = input.nationalId?.trim() ?? null;
+    const trimmedId = input.nationalId?.trim() ?? "";
+    if (!trimmedId) {
+      updates.nationalIdEncrypted = null;
+    } else if (!trimmedId.startsWith("*")) {
+      updates.nationalIdEncrypted = encryptPii(trimmedId);
+    }
   }
 
   const db = getDatabase();
@@ -342,7 +350,7 @@ export async function updateTenant(
     .returning(SELECT_COLUMNS);
 
   if (!row) throw new AppError("NOT_FOUND", "Không tìm thấy khách thuê.", []);
-  return row;
+  return { ...row, nationalId: maskNationalId(row.nationalId) };
 }
 
 /**

@@ -16,6 +16,7 @@ import type { InvoiceDetail } from "../invoices/invoice.service";
 import type { ContractRow } from "../contracts/contract.service";
 import { createNotification } from "../notifications/notification.service";
 import { AppError } from "../../errors/app-error";
+import { decryptPii, encryptPii, maskNationalId } from "../../lib/crypto/pii";
 
 export type TenantProfile = {
   id: string;
@@ -171,7 +172,7 @@ export async function getTenantPortalData(
     phone: tenantRow.phone,
     email: tenantRow.email ?? null,
     birthDate: tenantRow.birthDate,
-    citizenId: tenantRow.citizenId,
+    citizenId: decryptPii(tenantRow.citizenId),
     hometown: tenantRow.hometown,
     vehicleNumber: tenantRow.vehicleNumber,
     emergencyContactName: tenantRow.emergencyContactName,
@@ -254,7 +255,10 @@ export async function getTenantPortalData(
 
       activeContractData = {
         ...cRow,
-        tenants: tenantList,
+        tenants: tenantList.map((t) => ({
+          ...t,
+          citizenId: t.userId === userId ? decryptPii(t.citizenId) : maskNationalId(t.citizenId),
+        })),
       };
     }
   }
@@ -416,7 +420,14 @@ export async function updateTenantProfileSelf(
   if (input.fullName !== undefined) updates.fullName = input.fullName.trim();
   if (input.phone !== undefined) updates.phone = input.phone?.trim() ?? null;
   if (input.birthDate !== undefined) updates.birthDate = input.birthDate ?? null;
-  if (input.citizenId !== undefined) updates.nationalIdEncrypted = input.citizenId?.trim() ?? null;
+  if (input.citizenId !== undefined) {
+    const trimmed = input.citizenId?.trim() ?? "";
+    if (!trimmed) {
+      updates.nationalIdEncrypted = null;
+    } else if (!trimmed.startsWith("*")) {
+      updates.nationalIdEncrypted = encryptPii(trimmed);
+    }
+  }
   if (input.hometown !== undefined) updates.hometown = input.hometown?.trim() ?? null;
   if (input.vehicleNumber !== undefined) updates.vehicleNumber = input.vehicleNumber?.trim() ?? null;
   if (input.emergencyContactName !== undefined) updates.emergencyContactName = input.emergencyContactName?.trim() ?? null;
@@ -437,7 +448,7 @@ export async function updateTenantProfileSelf(
     phone: updated.phone,
     email: null,
     birthDate: updated.birthDate,
-    citizenId: updated.nationalIdEncrypted,
+    citizenId: decryptPii(updated.nationalIdEncrypted),
     hometown: updated.hometown,
     vehicleNumber: updated.vehicleNumber,
     emergencyContactName: updated.emergencyContactName,

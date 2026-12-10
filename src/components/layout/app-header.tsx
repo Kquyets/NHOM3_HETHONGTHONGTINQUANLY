@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   CreditCard,
   CaretDown,
+  Code,
   DotsThree,
 } from "@phosphor-icons/react";
 
@@ -44,6 +45,7 @@ const secondaryNavItems = [
   { href: "/maintenance",label: "Sự cố",          Icon: Wrench,    match: (p: string) => p.startsWith("/maintenance") },
   { href: "/staff",      label: "Nhân viên",      Icon: ShieldCheck,match: (p: string) => p.startsWith("/staff"), ownerOnly: true },
   { href: "/ai",         label: "Trợ lý AI",      Icon: Sparkle,   match: (p: string) => p.startsWith("/ai") },
+  { href: "/api-docs",   label: "API & MCP",      Icon: Code,      match: (p: string) => p.startsWith("/api-docs"), ownerOnly: true },
 ];
 
 const tenantNavItems = [
