@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowsClockwise, CheckCircle, DownloadSimple, Webhook } from "@phosphor-icons/react";
+import { ArrowsClockwise, Bank, CheckCircle, DownloadSimple } from "@phosphor-icons/react";
 import { apiClient } from "../../lib/api-client";
 import type {
   GeneralLedgerReportDto,
@@ -172,7 +172,7 @@ export function AccountingLedgerPanel() {
       {/* Bank Webhook Reconciliation */}
       <form onSubmit={handleReconcileTest} className="card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: "0.95rem" }}>
-          <Webhook size={18} style={{ color: "var(--color-primary)" }} />
+          <Bank size={18} style={{ color: "var(--color-primary)" }} />
           Đối soát tự động Webhook Ngân hàng (SePay / VietQR)
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>

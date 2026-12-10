@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 
 import { AppHeader } from "../../components/layout/app-header";
+import { AccountingLedgerPanel } from "../../components/transactions/accounting-ledger-panel";
 import { TaxReportPanel } from "../../components/transactions/tax-report-panel";
 import { useAuth } from "../../lib/auth-context";
 import { apiClient } from "../../lib/api-client";
@@ -59,7 +60,7 @@ export default function TransactionsPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Filters
-  const [activeTab, setActiveTab] = useState<"cashbook" | "tax">("cashbook");
+  const [activeTab, setActiveTab] = useState<"cashbook" | "accounting" | "tax">("cashbook");
   const [activePropertyId, setActivePropertyId] = useState("all");
   const [activeType, setActiveType] = useState<"all" | "income" | "expense">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -154,6 +155,14 @@ export default function TransactionsPage() {
             </button>
             <button
               type="button"
+              className={activeTab === "accounting" ? "btn-primary" : "btn-secondary"}
+              onClick={() => setActiveTab("accounting")}
+              style={{ padding: "6px 14px", fontSize: "0.85rem" }}
+            >
+              Kế toán &amp; Công nợ
+            </button>
+            <button
+              type="button"
               className={activeTab === "tax" ? "btn-primary" : "btn-secondary"}
               onClick={() => setActiveTab("tax")}
               style={{ padding: "6px 14px", fontSize: "0.85rem" }}
@@ -165,6 +174,8 @@ export default function TransactionsPage() {
 
         {activeTab === "tax" ? (
           <TaxReportPanel properties={properties} />
+        ) : activeTab === "accounting" ? (
+          <AccountingLedgerPanel />
         ) : (
           <>
 

@@ -262,7 +262,8 @@ export async function syncLedgerFromOperations(
   const contractRows = await db
     .select({
       contractId: contracts.id,
-      depositAmount: contracts.depositAmount,
+      depositSnapshot: contracts.depositSnapshot,
+      depositRefundAmount: contracts.depositRefundAmount,
       status: contracts.status,
       startDate: contracts.startDate,
       endDate: contracts.endDate,
@@ -275,7 +276,7 @@ export async function syncLedgerFromOperations(
     .where(inArray(properties.id, propIds));
 
   for (const c of contractRows) {
-    if (c.depositAmount > 0 && c.status !== "cancelled" && c.status !== "draft") {
+    if (c.depositSnapshot > 0 && c.status !== "cancelled" && c.status !== "draft") {
       const recvKey = `deposit_receive:${c.contractId}`;
       if (!existingKeys.has(recvKey)) {
         await recordDoubleEntryJournal({
@@ -285,13 +286,14 @@ export async function syncLedgerFromOperations(
           entryType: "deposit_receive",
           referenceId: c.contractId,
           description: `Nhận tiền cọc hợp đồng P.${c.roomNumber}`,
-          lines: buildDepositReceiveLines(c.depositAmount),
+          lines: buildDepositReceiveLines(c.depositSnapshot),
         });
         existingKeys.add(recvKey);
         syncedCount++;
       }
 
-      if (c.status === "ended") {
+      const refundAmt = c.depositRefundAmount ?? c.depositSnapshot;
+      if (c.status === "ended" && refundAmt > 0) {
         const refundKey = `deposit_refund:${c.contractId}`;
         if (!existingKeys.has(refundKey)) {
           await recordDoubleEntryJournal({
@@ -301,7 +303,7 @@ export async function syncLedgerFromOperations(
             entryType: "deposit_refund",
             referenceId: c.contractId,
             description: `Hoàn trả tiền cọc thanh lý HĐ P.${c.roomNumber}`,
-            lines: buildDepositRefundLines(c.depositAmount),
+            lines: buildDepositRefundLines(refundAmt),
           });
           existingKeys.add(refundKey);
           syncedCount++;
