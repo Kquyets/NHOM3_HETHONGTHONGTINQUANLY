@@ -1,8 +1,22 @@
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import { processAiQuery } from "../../../../modules/ai/ai.service";
 import { AppError } from "../../../../errors/app-error";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { parseJsonBody } from "../../../../utils/validation";
+
+const AiChatBodySchema = z.object({
+  message: z.string().trim().min(1, "Nội dung câu hỏi không được để trống."),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "model"]),
+        text: z.string(),
+      }),
+    )
+    .optional(),
+});
 
 // POST /api/ai/chat — Process natural language query with AI assistant
 export async function POST(request: NextRequest): Promise<Response> {
@@ -17,22 +31,13 @@ export async function POST(request: NextRequest): Promise<Response> {
       );
     }
 
-    const body = await request.json().catch(() => ({}));
-    const message = typeof body?.message === "string" ? body.message.trim() : "";
-
-    if (!message) {
-      throw new AppError("VALIDATION_ERROR", "Nội dung câu hỏi không được để trống.", [
-        { field: "message", message: "Nội dung câu hỏi không được để trống." },
-      ]);
-    }
-
-    const history = Array.isArray(body?.history) ? body.history : undefined;
+    const body = await parseJsonBody(request, AiChatBodySchema, "Nội dung câu hỏi không hợp lệ.");
 
     const result = await processAiQuery({
       userId: ctx.userId,
       role: ctx.role,
-      message,
-      history,
+      message: body.message,
+      history: body.history,
     });
 
     return successResponse(result);
