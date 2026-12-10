@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import type { TenantRow } from "../../modules/tenants/tenant.service";
 import { validateVietnamesePhone } from "../../utils/form-validation";
+import { CccdQrScanner } from "../applications/cccd-qr-scanner";
 
 export type TenantFormData = {
   fullName: string;
@@ -110,6 +111,16 @@ export function TenantForm({
 
   return (
     <form onSubmit={handleSubmit}>
+      <div style={{ marginBottom: "var(--space-2)" }}>
+        <CccdQrScanner
+          onScanned={(data) => {
+            setFullName(data.fullName);
+            setNationalId(data.nationalId);
+            setBirthDate(data.birthDate);
+            setHometown(data.permanentAddress);
+          }}
+        />
+      </div>
       <h3 style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--color-primary)", marginBottom: "var(--space-2)" }}>
         1. Thông tin cá nhân cơ bản
       </h3>
