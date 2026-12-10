@@ -1,12 +1,16 @@
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 import { AppError } from "../../../../../../errors/app-error";
 import { requireAuthContext } from "../../../../../../lib/auth/with-auth";
 import { checkRateLimit, getClientIp } from "../../../../../../lib/rate-limit";
 import {
   requestContractSigningOtp,
-  type OtpChannel,
 } from "../../../../../../modules/contracts/contract-signing.service";
 import { errorResponse, successResponse } from "../../../../../../utils/api-response";
+
+const RequestOtpSchema = z.object({
+  channel: z.enum(["email", "sms"]).default("email"),
+});
 
 type Params = { params: Promise<{ contractId: string }> };
 
@@ -27,9 +31,9 @@ export async function POST(request: NextRequest, { params }: Params): Promise<Re
       );
     }
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    const rawChannel = body?.channel;
-    const channel: OtpChannel = rawChannel === "sms" ? "sms" : "email";
+    const rawBody = await request.json().catch(() => ({}));
+    const parsed = RequestOtpSchema.safeParse(rawBody);
+    const channel = parsed.success ? parsed.data.channel : "email";
 
     const result = await requestContractSigningOtp(
       ctx.userId,
