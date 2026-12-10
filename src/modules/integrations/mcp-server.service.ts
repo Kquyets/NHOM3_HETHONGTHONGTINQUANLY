@@ -143,9 +143,9 @@ export async function handleMcpJsonRpcRequest(
   }
 
   const req = parsed.data;
-  const auth = await verifyApiKeyToken(authorizationHeader);
 
   if (req.method === "initialize") {
+    await verifyApiKeyToken(authorizationHeader);
     return {
       jsonrpc: "2.0" as const,
       id: req.id ?? null,
@@ -158,6 +158,7 @@ export async function handleMcpJsonRpcRequest(
   }
 
   if (req.method === "tools/list") {
+    const auth = await verifyApiKeyToken(authorizationHeader);
     const scopeSet = new Set(auth.scopes);
     const availableTools = MCP_READ_ONLY_TOOLS.filter((t) => scopeSet.has(t.requiredScope)).map(
       (t) => ({
@@ -180,6 +181,7 @@ export async function handleMcpJsonRpcRequest(
   const toolDef = MCP_READ_ONLY_TOOLS.find((t) => t.name === toolName);
 
   if (!toolDef) {
+    await verifyApiKeyToken(authorizationHeader);
     return {
       jsonrpc: "2.0" as const,
       id: req.id ?? null,
@@ -187,7 +189,7 @@ export async function handleMcpJsonRpcRequest(
     };
   }
 
-  // Re-verify API key specifically for this tool's required scope
+  // Verify API key and required scope in a single DB lookup
   const scopedAuth = await verifyApiKeyToken(authorizationHeader, toolDef.requiredScope);
   const args =
     typeof params.arguments === "object" && params.arguments !== null

@@ -75,37 +75,21 @@ describe("STT 13 OpenAPI Documentation & Scoped Read-Only MCP Server", () => {
     const keyHash = hashApiKey(rawKey);
 
     // 1. Key WITH invoices:read queries lookup_unpaid_invoices -> succeeds
-    mockDb.select
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([
-              {
-                id: "key-1",
-                ownerId: "owner-1",
-                keyHash,
-                scopes: ["invoices:read"],
-                revokedAt: null,
-              },
-            ]),
-          }),
+    mockDb.select.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([
+            {
+              id: "key-1",
+              ownerId: "owner-1",
+              keyHash,
+              scopes: ["invoices:read"],
+              revokedAt: null,
+            },
+          ]),
         }),
-      })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([
-              {
-                id: "key-1",
-                ownerId: "owner-1",
-                keyHash,
-                scopes: ["invoices:read"],
-                revokedAt: null,
-              },
-            ]),
-          }),
-        }),
-      });
+      }),
+    });
     mockDb.update.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue(undefined),
@@ -134,37 +118,21 @@ describe("STT 13 OpenAPI Documentation & Scoped Read-Only MCP Server", () => {
     expect(content).toContain("3500000");
 
     // 2. Key WITHOUT invoices:read is rejected with FORBIDDEN
-    mockDb.select
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([
-              {
-                id: "key-2",
-                ownerId: "owner-1",
-                keyHash,
-                scopes: ["rooms:read"],
-                revokedAt: null,
-              },
-            ]),
-          }),
+    mockDb.select.mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([
+            {
+              id: "key-2",
+              ownerId: "owner-1",
+              keyHash,
+              scopes: ["rooms:read"],
+              revokedAt: null,
+            },
+          ]),
         }),
-      })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([
-              {
-                id: "key-2",
-                ownerId: "owner-1",
-                keyHash,
-                scopes: ["rooms:read"],
-                revokedAt: null,
-              },
-            ]),
-          }),
-        }),
-      });
+      }),
+    });
 
     await expect(
       handleMcpJsonRpcRequest(`Bearer ${rawKey}`, {
