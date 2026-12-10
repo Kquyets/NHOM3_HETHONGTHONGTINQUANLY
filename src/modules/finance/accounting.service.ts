@@ -12,7 +12,6 @@ import {
   payments,
   properties,
   rooms,
-  tenants,
 } from "../../lib/database/schema";
 import { listInvoices } from "../invoices/invoice.service";
 import { listProperties } from "../properties/property.service";
