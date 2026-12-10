@@ -88,21 +88,28 @@ export function TaxReportPanel({ properties }: Props) {
   };
 
   const handleDownloadCsv = async () => {
-    const qs = new URLSearchParams({ taxYear: String(taxYear) });
-    if (quarter !== "all") qs.set("quarter", quarter);
-    if (propertyId !== "all") qs.set("propertyId", propertyId);
+    try {
+      const qs = new URLSearchParams({ taxYear: String(taxYear) });
+      if (quarter !== "all") qs.set("quarter", quarter);
+      if (propertyId !== "all") qs.set("propertyId", propertyId);
 
-    const res = await fetch(`/api/finance/tax-report/export?${qs.toString()}`, {
-      credentials: "include",
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `to-khai-01-BDS-${taxYear}${quarter !== "all" ? `-Q${quarter}` : ""}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+      const res = await fetch(`/api/finance/tax-report/export?${qs.toString()}`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        setMessage({ type: "err", text: "Không thể xuất file CSV tờ khai 01/BĐS." });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `to-khai-01-BDS-${taxYear}${quarter !== "all" ? `-Q${quarter}` : ""}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setMessage({ type: "err", text: "Mất kết nối khi tải file CSV tờ khai." });
+    }
   };
 
   return (
@@ -119,21 +126,21 @@ export function TaxReportPanel({ properties }: Props) {
         }}
       >
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          <select value={taxYear} onChange={(e) => setTaxYear(Number(e.target.value))} style={{ padding: "8px 10px" }}>
+          <select aria-label="Chọn năm tính thuế" value={taxYear} onChange={(e) => setTaxYear(Number(e.target.value))} style={{ padding: "8px 10px" }}>
             {[currentYear - 1, currentYear, currentYear + 1].map((y) => (
               <option key={y} value={y}>
                 Năm {y}
               </option>
             ))}
           </select>
-          <select value={quarter} onChange={(e) => setQuarter(e.target.value)} style={{ padding: "8px 10px" }}>
+          <select aria-label="Chọn quý kê khai" value={quarter} onChange={(e) => setQuarter(e.target.value)} style={{ padding: "8px 10px" }}>
             <option value="all">Cả năm {taxYear}</option>
             <option value="1">Quý 1/{taxYear}</option>
             <option value="2">Quý 2/{taxYear}</option>
             <option value="3">Quý 3/{taxYear}</option>
             <option value="4">Quý 4/{taxYear}</option>
           </select>
-          <select value={propertyId} onChange={(e) => setPropertyId(e.target.value)} style={{ padding: "8px 10px" }}>
+          <select aria-label="Lọc theo tòa nhà" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} style={{ padding: "8px 10px" }}>
             <option value="all">Tất cả nhà trọ</option>
             {properties.map((p) => (
               <option key={p.id} value={p.id}>
