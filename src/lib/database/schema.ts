@@ -730,3 +730,70 @@ export const taxConfigs = pgTable(
   ],
 );
 
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    propertyId: uuid("property_id").references(() => properties.id, {
+      onDelete: "set null",
+    }),
+    entryDate: timestamp("entry_date", { withTimezone: true }).defaultNow().notNull(),
+    entryType: text("entry_type").notNull(),
+    referenceId: text("reference_id"),
+    description: text("description").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("ledger_entries_owner_date_idx").on(table.ownerId, table.entryDate),
+    index("ledger_entries_reference_idx").on(table.entryType, table.referenceId),
+  ],
+);
+
+export const ledgerLines = pgTable(
+  "ledger_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => ledgerEntries.id, { onDelete: "cascade" }),
+    accountCode: text("account_code").notNull(),
+    accountName: text("account_name").notNull(),
+    debit: integer("debit").default(0).notNull(),
+    credit: integer("credit").default(0).notNull(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("ledger_lines_entry_idx").on(table.entryId),
+    index("ledger_lines_account_idx").on(table.accountCode),
+    check(
+      "ledger_lines_amounts_valid",
+      sql`${table.debit} >= 0 AND ${table.credit} >= 0 AND (${table.debit} > 0 OR ${table.credit} > 0)`,
+    ),
+  ],
+);
+
+export const bankWebhookLogs = pgTable(
+  "bank_webhook_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    provider: text("provider").notNull(),
+    transactionRef: text("transaction_ref").notNull(),
+    transferAmount: integer("transfer_amount").notNull(),
+    transferContent: text("transfer_content").notNull(),
+    matchedInvoiceId: uuid("matched_invoice_id").references(() => invoices.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").notNull(),
+    rawPayload: jsonb("raw_payload"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("bank_webhook_logs_provider_ref_unique").on(table.provider, table.transactionRef),
+  ],
+);
+
