@@ -3,6 +3,11 @@ import { formatCurrency, formatPhoneNumber } from "../../utils/format";
 import { getTenantPortalData, type TenantMeterReading } from "../tenant-portal/tenant-portal.service";
 import { listMaintenanceRequests, type MaintenanceRow } from "../maintenance/maintenance.service";
 import {
+  detectWriteAgentIntent,
+  proposeAiActionDraft,
+  type AiActionDraftDto,
+} from "./ai-agent.service";
+import {
   toolGetOverviewStats,
   toolLookupContracts,
   toolLookupMaintenanceRequests,
@@ -32,6 +37,7 @@ export type ProcessAiQueryResult = {
   reply: string;
   toolsUsed: string[];
   suggestions: string[];
+  actionDraft?: AiActionDraftDto;
 };
 
 // ---------------------------------------------------------------------------
@@ -696,6 +702,12 @@ Nhiệm vụ của bạn:
   }
 
   // Route 2: Owner / Manager assistant
+  // Always check human-in-the-loop write-action intent first so NO mutation runs without approval
+  const writeIntent = detectWriteAgentIntent(message);
+  if (writeIntent) {
+    return proposeAiActionDraft(ctx, message, writeIntent);
+  }
+
   // If Gemini API Key is available, use Gemini generative model with tools
   if (apiKey) {
     try {
