@@ -32,11 +32,13 @@ import { ManageOccupantsModal } from "../../components/contracts/manage-occupant
 import { PrintableContractModal } from "../../components/contracts/printable-contract-modal";
 import { ElectronicSignatureModal } from "../../components/contracts/electronic-signature-modal";
 import { ApplicationsPanel } from "../../components/contracts/applications-panel";
+import { AppointmentsPanel } from "../../components/contracts/appointments-panel";
 import { AppHeader } from "../../components/layout/app-header";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { apiClient } from "../../lib/api-client";
 import { useAuth } from "../../lib/auth-context";
 import type { RentalApplicationDto } from "../../modules/applications/application.service";
+import type { ViewingAppointmentRow } from "../../modules/explore/viewing-appointments.service";
 import type { ContractRow, ContractStatus } from "../../modules/contracts/contract.service";
 import type { PropertyRow } from "../../modules/properties/property.service";
 import type { TenantRow } from "../../modules/tenants/tenant.service";
@@ -61,7 +63,8 @@ export default function ContractsPage() {
 
   const [contracts, setContracts] = useState<ContractRow[]>([]);
   const [applications, setApplications] = useState<RentalApplicationDto[]>([]);
-  const [activeTab, setActiveTab] = useState<"contracts" | "applications">("contracts");
+  const [appointments, setAppointments] = useState<ViewingAppointmentRow[]>([]);
+  const [activeTab, setActiveTab] = useState<"contracts" | "applications" | "appointments">("contracts");
   const [properties, setProperties] = useState<PropertyRow[]>([]);
   const [allTenants, setAllTenants] = useState<TenantRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -89,16 +92,18 @@ export default function ContractsPage() {
     try {
       setLoading(true);
       setError(null);
-      const [contractsRes, propsRes, tenantsRes, appsRes] = await Promise.all([
+      const [contractsRes, propsRes, tenantsRes, appsRes, apptsRes] = await Promise.all([
         apiClient<{ contracts: ContractRow[] }>("/api/contracts"),
         apiClient<{ properties: PropertyRow[] }>("/api/properties"),
         apiClient<{ tenants: TenantRow[] }>("/api/tenants"),
         apiClient<{ applications: RentalApplicationDto[] }>("/api/applications").catch(() => ({ applications: [] })),
+        apiClient<{ appointments: ViewingAppointmentRow[] }>("/api/appointments").catch(() => ({ appointments: [] })),
       ]);
       setContracts(contractsRes.contracts);
       setProperties(propsRes.properties);
       setAllTenants(tenantsRes.tenants);
       setApplications(appsRes.applications || []);
+      setAppointments(apptsRes.appointments || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải danh sách hợp đồng.");
     } finally {
@@ -276,6 +281,9 @@ export default function ContractsPage() {
           <button type="button" className={activeTab === "applications" ? "btn-primary" : "btn-ghost"} style={{ padding: "6px 14px", fontSize: "var(--text-sm)" }} onClick={() => setActiveTab("applications")}>
             Đơn đăng ký trực tuyến ({applications.filter((a) => a.status === "pending" || a.status === "approved").length})
           </button>
+          <button type="button" className={activeTab === "appointments" ? "btn-primary" : "btn-ghost"} style={{ padding: "6px 14px", fontSize: "var(--text-sm)" }} onClick={() => setActiveTab("appointments")}>
+            Lịch hẹn xem phòng ({appointments.filter((a) => a.status === "pending").length})
+          </button>
         </div>
 
         {activeTab === "applications" ? (
@@ -287,6 +295,12 @@ export default function ContractsPage() {
               await loadInitialData();
               setActiveTab("contracts");
             }}
+          />
+        ) : activeTab === "appointments" ? (
+          <AppointmentsPanel
+            appointments={appointments}
+            loading={loading}
+            onRefresh={loadInitialData}
           />
         ) : (
           <>

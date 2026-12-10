@@ -8,7 +8,11 @@ import {
   getPublicListingDetail,
   searchPublicListings,
 } from "./explore.service";
-import { createViewingAppointment } from "./viewing-appointments.service";
+import {
+  createViewingAppointment,
+  listViewingAppointments,
+  updateViewingAppointmentStatus,
+} from "./viewing-appointments.service";
 
 describe("explore service - public listings", () => {
   it("returns all listings when empty filter is passed", () => {
@@ -184,5 +188,14 @@ describe("explore service - public listings", () => {
     });
     expect(appt.applicantName).toBe("Lê Minh");
     expect(appt.status).toBe("pending");
+  });
+
+  it("rejects tenant access to landlord viewing appointment listing and updates", async () => {
+    await expect(listViewingAppointments("t-1", "tenant")).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(
+      updateViewingAppointmentStatus("t-1", "tenant", "appt-1", "confirmed"),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

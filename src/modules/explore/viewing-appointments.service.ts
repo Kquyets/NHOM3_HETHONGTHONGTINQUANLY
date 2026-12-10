@@ -119,7 +119,7 @@ export async function createViewingAppointment(input: {
       title: `Lịch hẹn xem Phòng ${roomInfo.roomNumber}`,
       message: `${name} (${phone}) muốn hẹn xem Phòng ${roomInfo.roomNumber} — ${roomInfo.propertyName} vào lúc ${preferredAt.toLocaleString("vi-VN")}.`,
       type: "system",
-      link: `/properties`,
+      link: `/contracts`,
     });
   } catch {
     // Non-blocking notification failure
