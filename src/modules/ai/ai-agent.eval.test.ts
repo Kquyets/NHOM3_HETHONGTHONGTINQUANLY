@@ -135,7 +135,7 @@ describe("STT 6 AI Agent Human-in-the-Loop & Eval Benchmark", () => {
       role: "owner",
       message: "Doanh thu và tỷ lệ lấp đầy tháng này",
     });
-    expect(ownerStats.toolsUsed).toContain("overview_stats");
+    expect(ownerStats.toolsUsed).toContain("get_overview_stats");
     expect(mockBatchGenerateInvoices).not.toHaveBeenCalled();
   });
 
