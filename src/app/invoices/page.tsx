@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import { CheckCircle, DownloadSimple, MagnifyingGlass, Plus, Sparkle, X } from "@phosphor-icons/react";
+import { BellRinging, CheckCircle, DownloadSimple, MagnifyingGlass, Plus, Sparkle, X } from "@phosphor-icons/react";
 
 import { AppHeader } from "../../components/layout/app-header";
 import { PrintableInvoiceModal } from "../../components/invoices/printable-invoice-modal";
+import { ReminderLogsModal } from "../../components/invoices/reminder-logs-modal";
 import {
   BatchInvoicePanel,
   CreateInvoicePanel,
@@ -87,6 +88,7 @@ export default function InvoicesPage() {
   const [qrInvoice, setQrInvoice] = useState<InvoiceRow | InvoiceDetail | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [printInvoice, setPrintInvoice] = useState<InvoiceRow | InvoiceDetail | null>(null);
+  const [showRemindersModal, setShowRemindersModal] = useState(false);
 
   const handleCopy = async (text: string, key: string) => {
     try {
@@ -328,40 +330,21 @@ export default function InvoicesPage() {
             <h1 className="page-title">Hóa đơn &amp; Thanh toán</h1>
             <p className="page-desc">Quản lý hóa đơn thu tiền phòng, điện nước và lịch sử thanh toán.</p>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <motion.button
-              type="button"
-              className="btn-secondary"
-              onClick={exportCSV}
-              disabled={invoices.length === 0}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              title="Xuất danh sách hóa đơn ra file CSV"
-            >
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button type="button" className="btn-secondary" onClick={() => setShowRemindersModal(true)} title="Chạy nhắc nợ & hạn hợp đồng tự động">
+              <BellRinging size={14} /> Nhắc nợ tự động
+            </button>
+            <button type="button" className="btn-secondary" onClick={exportCSV} disabled={invoices.length === 0} title="Xuất danh sách hóa đơn ra file CSV">
               <DownloadSimple size={14} /> Xuất CSV
-            </motion.button>
-            <motion.button
-              type="button"
-              className="btn-secondary"
-              onClick={() => setShowBatchModal(true)}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              style={{ display: "flex", alignItems: "center", gap: 6 }}
-              title="Tự động tính tiền phòng và dịch vụ cho cả nhà trọ"
-            >
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setShowBatchModal(true)} style={{ display: "flex", alignItems: "center", gap: 6 }} title="Tự động tính tiền phòng và dịch vụ cho cả nhà trọ">
               <Sparkle size={14} weight="fill" style={{ color: "var(--color-primary)" }} />
               Lập HĐ tự động
-            </motion.button>
-            <motion.button
-              type="button"
-              className={showCreate ? "btn-secondary" : "btn-primary"}
-              onClick={() => setShowCreate(!showCreate)}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-            >
+            </button>
+            <button type="button" className={showCreate ? "btn-secondary" : "btn-primary"} onClick={() => setShowCreate(!showCreate)}>
               {showCreate ? <X size={14} /> : <Plus size={14} weight="bold" />}
               {showCreate ? "Đóng" : "Tạo hóa đơn"}
-            </motion.button>
+            </button>
           </div>
         </motion.div>
 
@@ -569,6 +552,7 @@ export default function InvoicesPage() {
               }}
             />
           )}
+          {showRemindersModal && <ReminderLogsModal onClose={() => setShowRemindersModal(false)} />}
         </AnimatePresence>
 
         <PrintableInvoiceModal invoice={printInvoice} onClose={() => setPrintInvoice(null)} />
