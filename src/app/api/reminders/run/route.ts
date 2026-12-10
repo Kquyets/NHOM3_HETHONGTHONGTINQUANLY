@@ -1,8 +1,14 @@
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 import { AppError } from "../../../../errors/app-error";
 import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import { runScheduledReminders } from "../../../../modules/notifications/reminder.service";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
+
+const RunRemindersSchema = z.object({
+  overdueDaysThreshold: z.coerce.number().int().min(1).max(365).optional(),
+  contractExpiryDaysThreshold: z.coerce.number().int().min(1).max(365).optional(),
+});
 
 // POST /api/reminders/run
 export async function POST(request: NextRequest): Promise<Response> {
@@ -21,15 +27,18 @@ export async function POST(request: NextRequest): Promise<Response> {
       ownerId = ctx.role === "owner" ? ctx.userId : undefined;
     }
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const rawBody = await request.json().catch(() => ({}));
+    const parsed = RunRemindersSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return errorResponse(
+        new AppError("VALIDATION_ERROR", parsed.error.issues[0]?.message || "Tham số nhắc nợ không hợp lệ."),
+      );
+    }
+
     const summary = await runScheduledReminders({
       ownerId,
-      overdueDaysThreshold:
-        body?.overdueDaysThreshold !== undefined ? Number(body.overdueDaysThreshold) : undefined,
-      contractExpiryDaysThreshold:
-        body?.contractExpiryDaysThreshold !== undefined
-          ? Number(body.contractExpiryDaysThreshold)
-          : undefined,
+      overdueDaysThreshold: parsed.data.overdueDaysThreshold,
+      contractExpiryDaysThreshold: parsed.data.contractExpiryDaysThreshold,
     });
 
     return successResponse({ summary });
