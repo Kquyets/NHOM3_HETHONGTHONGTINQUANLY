@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { AppError } from "../../../errors/app-error";
+import { z } from "zod";
 import { verifyAccessToken } from "../../../lib/auth/jwt";
 import { requireAuthContext } from "../../../lib/auth/with-auth";
 import {
@@ -7,6 +7,22 @@ import {
   submitRentalApplication,
 } from "../../../modules/applications/application.service";
 import { errorResponse, successResponse } from "../../../utils/api-response";
+import { parseJsonBody } from "../../../utils/validation";
+
+const SubmitApplicationSchema = z.object({
+  roomId: z.string().trim().min(1, "Mã phòng không được để trống."),
+  fullName: z.string().trim().min(1, "Họ tên không được để trống."),
+  phone: z.string().trim().min(1, "Số điện thoại không được để trống."),
+  email: z.string().nullable().optional(),
+  nationalId: z.string().nullable().optional(),
+  birthDate: z.string().nullable().optional(),
+  permanentAddress: z.string().nullable().optional(),
+  desiredMoveInDate: z.string().trim().min(1, "Ngày dọn vào dự kiến không được để trống."),
+  desiredEndDate: z.string().nullable().optional(),
+  occupantsCount: z.coerce.number().int().min(1).max(20).optional(),
+  notes: z.string().nullable().optional(),
+  qrScanned: z.boolean().optional(),
+});
 
 function extractOptionalUserId(request: NextRequest): string | null {
   try {
@@ -34,29 +50,26 @@ export async function GET(request: NextRequest): Promise<Response> {
 // POST /api/applications
 export async function POST(request: NextRequest): Promise<Response> {
   try {
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body || typeof body !== "object") {
-      return errorResponse(new AppError("VALIDATION_ERROR", "Dữ liệu đơn đăng ký không hợp lệ."));
-    }
+    const body = await parseJsonBody(
+      request,
+      SubmitApplicationSchema,
+      "Dữ liệu đơn đăng ký không hợp lệ.",
+    );
 
     const userId = extractOptionalUserId(request);
     const application = await submitRentalApplication({
-      roomId: typeof body.roomId === "string" ? body.roomId : "",
+      roomId: body.roomId,
       userId,
-      fullName: typeof body.fullName === "string" ? body.fullName : "",
-      phone: typeof body.phone === "string" ? body.phone : "",
-      email: typeof body.email === "string" ? body.email : null,
-      nationalId: typeof body.nationalId === "string" ? body.nationalId : null,
-      birthDate: typeof body.birthDate === "string" ? body.birthDate : null,
-      permanentAddress:
-        typeof body.permanentAddress === "string" ? body.permanentAddress : null,
-      desiredMoveInDate:
-        typeof body.desiredMoveInDate === "string" ? body.desiredMoveInDate : "",
-      desiredEndDate:
-        typeof body.desiredEndDate === "string" ? body.desiredEndDate : null,
-      occupantsCount:
-        body.occupantsCount !== undefined ? Number(body.occupantsCount) : 1,
-      notes: typeof body.notes === "string" ? body.notes : null,
+      fullName: body.fullName,
+      phone: body.phone,
+      email: body.email ?? null,
+      nationalId: body.nationalId ?? null,
+      birthDate: body.birthDate ?? null,
+      permanentAddress: body.permanentAddress ?? null,
+      desiredMoveInDate: body.desiredMoveInDate,
+      desiredEndDate: body.desiredEndDate ?? null,
+      occupantsCount: body.occupantsCount ?? 1,
+      notes: body.notes ?? null,
       qrScanned: Boolean(body.qrScanned),
     });
 

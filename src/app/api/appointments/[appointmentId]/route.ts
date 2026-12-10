@@ -1,11 +1,17 @@
 import { type NextRequest } from "next/server";
-import { AppError } from "../../../../errors/app-error";
+import { z } from "zod";
 import { requireAuthContext } from "../../../../lib/auth/with-auth";
 import {
   updateViewingAppointmentStatus,
-  type AppointmentStatus,
 } from "../../../../modules/explore/viewing-appointments.service";
 import { errorResponse, successResponse } from "../../../../utils/api-response";
+import { parseJsonBody } from "../../../../utils/validation";
+
+const UpdateAppointmentSchema = z.object({
+  status: z.enum(["pending", "confirmed", "cancelled"], {
+    message: "Trạng thái lịch hẹn không hợp lệ.",
+  }),
+});
 
 type Params = { params: Promise<{ appointmentId: string }> };
 
@@ -14,18 +20,17 @@ export async function PATCH(request: NextRequest, { params }: Params): Promise<R
   try {
     const ctx = await requireAuthContext(request);
     const { appointmentId } = await params;
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    const status = body?.status;
-
-    if (status !== "pending" && status !== "confirmed" && status !== "cancelled") {
-      return errorResponse(new AppError("VALIDATION_ERROR", "Trạng thái lịch hẹn không hợp lệ."));
-    }
+    const body = await parseJsonBody(
+      request,
+      UpdateAppointmentSchema,
+      "Trạng thái lịch hẹn không hợp lệ.",
+    );
 
     const appointment = await updateViewingAppointmentStatus(
       ctx.userId,
       ctx.role,
       appointmentId,
-      status as AppointmentStatus,
+      body.status,
     );
     return successResponse({ appointment });
   } catch (error) {

@@ -15,6 +15,14 @@ vi.mock("../../../../lib/auth/with-auth", () => ({
 }));
 
 vi.mock("../../../../modules/integrations/api-key.service", () => ({
+  VALID_API_SCOPES: [
+    "invoices:read",
+    "rooms:read",
+    "contracts:read",
+    "tenants:read",
+    "maintenance:read",
+    "stats:read",
+  ],
   createApiKey: mockCreateKey,
   listApiKeys: mockListKeys,
   revokeApiKey: mockRevokeKey,
