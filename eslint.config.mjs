@@ -18,8 +18,6 @@ export default defineConfig([
     "out/**",
     "build/**",
     "coverage/**",
-    ".agents/**",
-    ".superpowers/**",
     "next-env.d.ts",
   ]),
 ]);

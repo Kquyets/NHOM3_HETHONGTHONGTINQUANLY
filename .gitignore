@@ -5,9 +5,11 @@ build/
 coverage/
 .env*
 !.env.example
+.agents/
 .superpowers/
+.serena/
+.ua/
 *.log
 *.tsbuildinfo
-.serena/
 .DS_Store
 **/.DS_Store
